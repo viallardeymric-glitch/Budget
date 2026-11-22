@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#070A11">
+<meta name="theme-color" content="#171D2B">
 <!-- Installation sur l'écran d'accueil iOS / Android -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -32,7 +32,7 @@
       extend: {
         fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
         colors: {
-          nuit:   { 900:'#070A11', 800:'#0B1019', 700:'#121927', 600:'#1B2537' },
+          nuit:   { 900:'#171D2B', 800:'#1C2335', 700:'#242C40', 600:'#2E384F' },
           menthe: '#34d399',
           corail: '#fb7185',
           ambre:  '#fbbf24',
@@ -57,9 +57,9 @@
   }
   body{
     background:
-      radial-gradient(1100px 500px at 12% -8%, rgba(52,211,153,.10), transparent 60%),
-      radial-gradient(900px 500px at 92% 0%, rgba(167,139,250,.10), transparent 55%),
-      #070A11;
+      radial-gradient(1100px 500px at 12% -8%, rgba(52,211,153,.07), transparent 60%),
+      radial-gradient(900px 500px at 92% 0%, rgba(167,139,250,.07), transparent 55%),
+      #171D2B;
     font-feature-settings: "tnum" 1, "cv11" 1;
   }
   .glass{
@@ -68,6 +68,8 @@
     backdrop-filter: blur(14px);
   }
   .glass-soft{ background: rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.06); }
+  /* Texte blanc adouci pour limiter l'éblouissement en mode sombre */
+  .text-white{ color:#e6eaf2 !important; }
   .num{ font-variant-numeric: tabular-nums; }
   .no-bar::-webkit-scrollbar{ display:none; }
   .no-bar{ -ms-overflow-style:none; scrollbar-width:none; }
@@ -714,7 +716,7 @@ function dessinerCamembert(m){
       datasets: [{
         data: cats.map(c => totalCat(m,c)),
         backgroundColor: cats.map(c => CATS[c].couleur),
-        borderColor: '#0B1019', borderWidth: 3, hoverOffset: 8
+        borderColor: '#1C2335', borderWidth: 3, hoverOffset: 8
       }]
     },
     options: {

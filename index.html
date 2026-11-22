@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr" class="dark">
+<html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#171D2B">
+<meta name="theme-color" content="#F3F5F9">
 <!-- Installation sur l'écran d'accueil iOS / Android -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -25,14 +25,14 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
 <script>
-  // Configuration Tailwind (dark mode permanent + palette maison)
+  // Configuration Tailwind (thème clair + palette maison)
   tailwind.config = {
     darkMode: 'class',
     theme: {
       extend: {
         fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
         colors: {
-          nuit:   { 900:'#171D2B', 800:'#1C2335', 700:'#242C40', 600:'#2E384F' },
+          nuit:   { 900:'#0F172A', 800:'#1E293B', 700:'#FFFFFF', 600:'#E2E8F0' },
           menthe: '#34d399',
           corail: '#fb7185',
           ambre:  '#fbbf24',
@@ -45,7 +45,7 @@
 </script>
 
 <style>
-  :root{ color-scheme: dark; padding-top: env(safe-area-inset-top,0px); }
+  :root{ color-scheme: light; padding-top: env(safe-area-inset-top,0px); }
   /* iOS : supprime l'agrandissement au double-tap et le rebond de la sélection */
   html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body, button, input, select, textarea, a, label{ touch-action: manipulation; }
@@ -57,24 +57,46 @@
   }
   body{
     background:
-      radial-gradient(1100px 500px at 12% -8%, rgba(52,211,153,.07), transparent 60%),
-      radial-gradient(900px 500px at 92% 0%, rgba(167,139,250,.07), transparent 55%),
-      #171D2B;
+      radial-gradient(1100px 500px at 12% -8%, rgba(52,211,153,.10), transparent 60%),
+      radial-gradient(900px 500px at 92% 0%, rgba(167,139,250,.08), transparent 55%),
+      #F3F5F9;
     font-feature-settings: "tnum" 1, "cv11" 1;
   }
   .glass{
-    background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.015));
-    border: 1px solid rgba(255,255,255,.08);
-    backdrop-filter: blur(14px);
+    background: #FFFFFF;
+    border: 1px solid rgba(15,23,42,.08);
+    box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 4px 14px rgba(15,23,42,.04);
   }
-  .glass-soft{ background: rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.06); }
-  /* Texte blanc adouci pour limiter l'éblouissement en mode sombre */
-  .text-white{ color:#e6eaf2 !important; }
+  .glass-soft{ background: rgba(15,23,42,.03); border:1px solid rgba(15,23,42,.07); }
+  /* ===== Thème clair : remplace les classes pensées pour fond sombre ===== */
+  body{ color:#1e293b; }
+  .text-white, .text-slate-100{ color:#0f172a; }
+  .text-slate-200{ color:#1e293b; }
+  .text-slate-300{ color:#334155; }
+  .text-slate-400{ color:#64748b; }
+  .text-slate-500{ color:#7b889c; }
+  .text-slate-600{ color:#94a3b8; }
+  .hover\:text-white:hover, .hover\:text-slate-200:hover{ color:#0f172a; }
+  .text-menthe{ color:#059669; }
+  .text-corail{ color:#e11d48; }
+  .text-azur{ color:#0284c7; }
+  .text-ambre{ color:#b45309; }
+  .hover\:text-menthe:hover{ color:#059669; }
+  .hover\:text-corail:hover{ color:#e11d48; }
+  .border-white\/5{ border-color: rgba(15,23,42,.06); }
+  .border-white\/10, .hover\:border-white\/10:hover{ border-color: rgba(15,23,42,.12); }
+  .border-white\/15{ border-color: rgba(15,23,42,.16); }
+  .bg-white\/5{ background-color: rgba(15,23,42,.04); }
+  .hover\:bg-white\/10:hover{ background-color: rgba(15,23,42,.08); }
+  .bg-nuit-900\/85{ background-color: rgba(255,255,255,.88); }
+  input, select, textarea{ color:#0f172a; }
+  input::placeholder, textarea::placeholder{ color:#94a3b8; }
+  input[type=number], input[type=text], select{ color-scheme: light; }
   .num{ font-variant-numeric: tabular-nums; }
   .no-bar::-webkit-scrollbar{ display:none; }
   .no-bar{ -ms-overflow-style:none; scrollbar-width:none; }
   ::-webkit-scrollbar{ width:10px; height:10px; }
-  ::-webkit-scrollbar-thumb{ background:#243049; border-radius:8px; }
+  ::-webkit-scrollbar-thumb{ background:#cbd5e1; border-radius:8px; }
   ::-webkit-scrollbar-track{ background:transparent; }
   input, select, textarea{ transition: border-color .15s ease, box-shadow .15s ease; }
   input:focus-visible, select:focus-visible, button:focus-visible, textarea:focus-visible{
@@ -82,16 +104,16 @@
   }
   .cell-input{
     background: transparent; border:1px solid transparent; border-radius:8px;
-    padding:.35rem .5rem; width:112px; text-align:right; color:#e5e7eb;
+    padding:.35rem .5rem; width:112px; text-align:right; color:#0f172a;
   }
-  .cell-input:hover{ border-color: rgba(255,255,255,.14); background: rgba(255,255,255,.03); }
+  .cell-input:hover{ border-color: rgba(15,23,42,.18); background: rgba(15,23,42,.03); }
   .cell-input:focus{ border-color:#34d399; background: rgba(52,211,153,.06); }
-  .tab-on{ background: rgba(52,211,153,.14); color:#6ee7b7; border-color: rgba(52,211,153,.35) !important; }
+  .tab-on{ background: rgba(52,211,153,.14); color:#047857; border-color: rgba(5,150,105,.40) !important; }
   .fade-in{ animation: fade .28s ease both; }
   @keyframes fade{ from{opacity:0; transform: translateY(6px);} to{opacity:1; transform:none;} }
-  .bar{ height:7px; border-radius:99px; background: rgba(255,255,255,.08); overflow:hidden; }
+  .bar{ height:7px; border-radius:99px; background: rgba(15,23,42,.08); overflow:hidden; }
   .bar > i{ display:block; height:100%; border-radius:99px; transition: width .5s ease; }
-  table.grid th{ font-weight:600; color:#94a3b8; }
+  table.grid th{ font-weight:600; color:#64748b; }
   @media (prefers-reduced-motion: reduce){ *{ animation:none !important; transition:none !important; } }
   /* Masque les flèches des input number pour une saisie plus propre */
   input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
@@ -583,7 +605,9 @@ function toast(msg){
 /* ==========================================================================================
    10. RENDU — TABLEAU DE BORD
    ========================================================================================== */
+const TEXTE_LISIBLE = { '#34d399':'#059669', '#fb7185':'#e11d48', '#fbbf24':'#b45309', '#38bdf8':'#0284c7', '#a78bfa':'#7c3aed' };
 function carteKPI(label, valeur, icone, couleur, sous){
+  couleur = TEXTE_LISIBLE[couleur] || couleur;
   return `<div class="glass rounded-2xl p-4">
     <div class="flex items-center justify-between mb-2">
       <span class="text-xs text-slate-400">${label}</span>
@@ -623,7 +647,7 @@ function renderDashboard(){
             <span class="text-xs text-slate-400">Solde prévu fin de mois</span>
             <i class="fa-solid fa-flag-checkered" style="color:#fbbf24"></i>
           </div>
-          <div id="kpi-fin" class="text-xl sm:text-2xl font-bold num" style="color:${fin >= 0 ? '#fbbf24' : '#fb7185'}">${eur(fin)}</div>
+          <div id="kpi-fin" class="text-xl sm:text-2xl font-bold num" style="color:${fin >= 0 ? '#b45309' : '#e11d48'}">${eur(fin)}</div>
           <div class="text-[11px] text-slate-500 mt-1">
             <span id="kpi-depart" class="num">${eur(m.soldeCompte ?? 0)}</span> de départ, reste à vivre ${eur(reste)}
           </div>
@@ -716,13 +740,13 @@ function dessinerCamembert(m){
       datasets: [{
         data: cats.map(c => totalCat(m,c)),
         backgroundColor: cats.map(c => CATS[c].couleur),
-        borderColor: '#1C2335', borderWidth: 3, hoverOffset: 8
+        borderColor: '#FFFFFF', borderWidth: 3, hoverOffset: 8
       }]
     },
     options: {
       responsive:true, maintainAspectRatio:false, cutout:'62%',
       plugins:{
-        legend:{ position:'bottom', labels:{ color:'#cbd5e1', boxWidth:12, padding:14, font:{size:11} } },
+        legend:{ position:'bottom', labels:{ color:'#475569', boxWidth:12, padding:14, font:{size:11} } },
         tooltip:{ callbacks:{ label: c => ' ' + c.label + ' : ' + eur(c.parsed) } }
       }
     }
@@ -1224,7 +1248,7 @@ function dessinerCourbe(lignes){
   const ctx = document.getElementById('chart-previ');
   if (!ctx || typeof Chart === 'undefined') return;
   if (chartPrevi) chartPrevi.destroy();
-  const grille = { color:'rgba(255,255,255,.06)' }, tick = { color:'#94a3b8', font:{size:11} };
+  const grille = { color:'rgba(15,23,42,.07)' }, tick = { color:'#64748b', font:{size:11} };
   chartPrevi = new Chart(ctx, {
     type: 'line',
     data: {
@@ -1240,7 +1264,7 @@ function dessinerCourbe(lignes){
     options: {
       responsive:true, maintainAspectRatio:false, interaction:{ mode:'index', intersect:false },
       plugins:{
-        legend:{ labels:{ color:'#cbd5e1', boxWidth:12, padding:14, font:{size:11} } },
+        legend:{ labels:{ color:'#475569', boxWidth:12, padding:14, font:{size:11} } },
         tooltip:{ callbacks:{ label: c => ' ' + c.dataset.label + ' : ' + eur0(c.parsed.y) } }
       },
       scales:{
@@ -1331,7 +1355,7 @@ function majSoldeLive(v){
   m.soldeCompte = r2(v);
   const fin = soldeFin(m);
   const f = document.getElementById('kpi-fin');
-  if (f){ f.textContent = eur(fin); f.style.color = fin >= 0 ? '#fbbf24' : '#fb7185'; }
+  if (f){ f.textContent = eur(fin); f.style.color = fin >= 0 ? '#b45309' : '#e11d48'; }
   const d = document.getElementById('kpi-depart');
   if (d) d.textContent = eur(m.soldeCompte);
   clearTimeout(timerSolde);

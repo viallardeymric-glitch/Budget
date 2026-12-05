@@ -331,7 +331,7 @@ function etatInitial(code){
 
   for (let i = 0; i < 12; i++){
     const k = cle(2026, i+1);
-    const m = { cle:k, soldeCompte:null, revenus:[], charges:[] };
+    const m = { cle:k, soldeCompte:null, soldeManuel:false, revenus:[], charges:[] };
 
     REVENUS_SOURCE.forEach(([lib, arr, rec]) => {
       const v = val(arr,i);
@@ -355,6 +355,7 @@ function etatInitial(code){
     st.mois[k] = m;
   }
   st.mois['2026-01'].soldeCompte = SOLDE_DEPART;   // report du solde bancaire de décembre 2025
+  st.mois['2026-01'].soldeManuel = true;
   return st;
 }
 
@@ -447,7 +448,7 @@ function montantReconduit(l, k){
 }
 
 function clonerMois(src, k){
-  const m = { cle:k, soldeCompte:null, revenus:[], charges:[] };
+  const m = { cle:k, soldeCompte:null, soldeManuel:false, revenus:[], charges:[] };
   src.revenus.filter(l => l.recurrent !== false)
              .forEach(l => m.revenus.push({ ...l, id:uid() }));
   src.charges.filter(l => l.categorie !== 'variable').forEach(l => {
@@ -469,14 +470,18 @@ function clonerMois(src, k){
     anPasse.charges.filter(l => l.categorie === 'variable').forEach(l => m.charges.push({ ...l, id:uid() }));
   }
 
-  m.soldeCompte = r2(soldeFin(src));                               // le reste du mois devient le solde de départ
+  m.soldeCompte = r2(soldeFin(src));                               // valeur de repli ; le solde de départ suit automatiquement le mois précédent
   return m;
 }
 function assurerMois(k){
   if (S.mois[k]) return S.mois[k];
   const cles = Object.keys(S.mois).sort();
-  if (!cles.length){ S.mois[k] = { cle:k, soldeCompte:0, revenus:[], charges:[] }; return S.mois[k]; }
-  if (k < cles[0]){ S.mois[k] = clonerMois(S.mois[cles[0]], k); return S.mois[k]; }
+  if (!cles.length){ S.mois[k] = { cle:k, soldeCompte:0, soldeManuel:true, revenus:[], charges:[] }; return S.mois[k]; }
+  if (k < cles[0]){
+    resoudreSoldes();
+    if (S.mois[cles[0]].soldeManuel === undefined) S.mois[cles[0]].soldeManuel = true;   // on garde sa valeur saisie
+    S.mois[k] = clonerMois(S.mois[cles[0]], k); S.mois[k].soldeManuel = true; return S.mois[k];
+  }
   let cur = cles[cles.length - 1];
   let garde = 0;
   while (cur < k && garde++ < 400){
@@ -492,7 +497,27 @@ const totalCat     = (m,c) => r2(m.charges.filter(l => l.categorie === c).reduce
 const totalCharges = m => r2(m.charges.filter(l => l.categorie !== 'variable').reduce((s,l) => s + (+l.montant || 0), 0));
 const totalPonctuel= m => totalCat(m, 'variable');
 const resteMois    = m => r2(totalRevenus(m) - totalCharges(m) - totalPonctuel(m));
-const soldeFin     = m => r2((+m.soldeCompte || 0) + resteMois(m));
+/* Solde de départ : saisi à la main (soldeManuel) ou, par défaut, reporté du solde prévu fin de mois précédent. */
+let _soldesRef = null;
+function resoudreSoldes(){
+  if (_soldesRef === S) return;
+  _soldesRef = S;
+  Object.keys(S.mois).sort().forEach(k => {
+    const m = S.mois[k];
+    if (m.soldeManuel !== undefined) return;
+    const prev = S.mois[addMois(k, -1)];
+    if (!prev){ m.soldeManuel = true; return; }
+    const v = +m.soldeCompte || 0;     // anciennes données : 0/vide = jamais saisi ; valeur différente du report = saisie manuelle
+    m.soldeManuel = v !== 0 && Math.abs(v - soldeFin(prev)) > 0.005;
+  });
+}
+function soldeDepart(m){
+  resoudreSoldes();
+  if (m.soldeManuel !== false) return +m.soldeCompte || 0;
+  const prev = S.mois[addMois(m.cle, -1)];
+  return prev ? soldeFin(prev) : (+m.soldeCompte || 0);
+}
+const soldeFin     = m => r2(soldeDepart(m) + resteMois(m));
 
 /* ==========================================================================================
    8. ÉPARGNE — solde d'un livret au mois sélectionné
@@ -633,10 +658,12 @@ function renderDashboard(){
             <span class="text-xs text-slate-400">Solde compte courant</span>
             <i class="fa-solid fa-building-columns text-azur"></i>
           </div>
-          <input id="kpi-solde" type="number" step="0.01" value="${m.soldeCompte ?? 0}"
+          <input id="kpi-solde" type="number" step="0.01" value="${soldeDepart(m)}"
                  oninput="majSoldeLive(this.value)" onchange="majSolde(this.value)"
-                 class="w-full bg-transparent text-xl sm:text-2xl font-bold num ${(m.soldeCompte ?? 0) < 0 ? 'text-corail' : 'text-white'} border-b border-dashed border-white/15 focus:border-menthe pb-1">
-          <div class="text-[11px] text-slate-500 mt-1">Au 1ᵉʳ ${libMois(k).toLowerCase()} — reporté sur le solde de fin de mois</div>
+                 class="w-full bg-transparent text-xl sm:text-2xl font-bold num ${soldeDepart(m) < 0 ? 'text-corail' : 'text-white'} border-b border-dashed border-white/15 focus:border-menthe pb-1">
+          <div class="text-[11px] text-slate-500 mt-1">${m.soldeManuel !== false || !S.mois[addMois(k,-1)]
+            ? `Au 1ᵉʳ ${libMois(k).toLowerCase()} — saisi à la main${S.mois[addMois(k,-1)] ? ` · <button type="button" onclick="soldeAuto()" class="underline text-azur">↺ reprendre le solde de fin du mois précédent</button>` : ''}`
+            : `Au 1ᵉʳ ${libMois(k).toLowerCase()} — repris automatiquement du solde de fin du mois précédent`}</div>
         </div>
         ${carteKPI('Revenus du mois', eur(rev), 'fa-arrow-trend-up', '#2F8F65', m.revenus.length + ' ligne(s)')}
         ${carteKPI('Charges du mois', eur(chg), 'fa-arrow-trend-down', '#D4574E', pon > 0 ? '+ ' + eur(pon) + ' de ponctuel' : 'Hors ponctuel')}
@@ -647,7 +674,7 @@ function renderDashboard(){
           </div>
           <div id="kpi-fin" class="text-xl sm:text-2xl font-bold num" style="color:${fin >= 0 ? '#C98A1B' : '#D4574E'}">${eur(fin)}</div>
           <div class="text-[11px] text-slate-500 mt-1">
-            <span id="kpi-depart" class="num">${eur(m.soldeCompte ?? 0)}</span> de départ, reste à vivre ${eur(reste)}
+            <span id="kpi-depart" class="num">${eur(soldeDepart(m))}</span> de départ, reste à vivre ${eur(reste)}
           </div>
         </div>
       </div>
@@ -1114,7 +1141,7 @@ function projection(){
   const modele = S.mois[cles[cles.length-1]] || { revenus:[], charges:[] };
   const lignesCredit = modele.charges.filter(l => l.empruntIds);
   const res = [];
-  let tresorerie = r2(S.mois[cles[0]] ? (S.mois[cles[0]].soldeCompte || 0) : 0);
+  let tresorerie = r2(S.mois[cles[0]] ? soldeDepart(S.mois[cles[0]]) : 0);
 
   for (let a = depart; a <= fin; a++){
     const saisi = a <= derniereAnnee && !!S.mois[cle(a,1)];
@@ -1346,16 +1373,18 @@ service cloud.firestore {
 /* ==========================================================================================
    16. ACTIONS UTILISATEUR
    ========================================================================================== */
-function majSolde(v){ moisCourant().soldeCompte = r2(v); sauver(); }
+function majSolde(v){ const m = moisCourant(); m.soldeCompte = r2(v); m.soldeManuel = true; sauver(); }
+function soldeAuto(){ moisCourant().soldeManuel = false; sauver(); toast('Solde repris du mois précédent'); }
 /* Recalcul immédiat pendant la frappe, sans reconstruire la page (pour ne pas perdre le curseur) */
 function majSoldeLive(v){
   const m = moisCourant();
   m.soldeCompte = r2(v);
+  m.soldeManuel = true;
   const fin = soldeFin(m);
   const f = document.getElementById('kpi-fin');
   if (f){ f.textContent = eur(fin); f.style.color = fin >= 0 ? '#C98A1B' : '#D4574E'; }
   const d = document.getElementById('kpi-depart');
-  if (d) d.textContent = eur(m.soldeCompte);
+  if (d) d.textContent = eur(soldeDepart(m));
   clearTimeout(timerSolde);
   timerSolde = setTimeout(() => sauver(false), 500);
 }

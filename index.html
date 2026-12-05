@@ -1588,6 +1588,7 @@ function simuCalcul(){
   const fisc = fiscaliteVente(v, k, fraisVente);
   const produitNet = r2((+v.prixVente || 0) - fraisVente - crdSolde - iraTotal - fisc.impot);
   const epargneUtilisee = r2(Object.values(v.epargne).reduce((t,x) => t + (+x || 0), 0));
+  const epargneDispo = r2(S.livrets.reduce((t,lv) => t + Math.max(0, soldeLivret(lv, k)), 0));
   const notaire = r2((+v.prixAchat || 0) * (+v.notairePct || 0) / 100);
   const coutProjet = r2((+v.prixAchat || 0) + notaire + (+v.travaux || 0) + (+v.fraisDivers || 0));
   const coutOperation = r2((+v.prixAchat || 0) + (+v.travaux || 0));
@@ -1625,7 +1626,13 @@ function simuCalcul(){
     { ok: relaisMontant > 0, txt:'Montant du relais : ' + eur0(relaisMontant) + ' (valeur × quotité − capital restant dû ' + eur0(crdSolde) + ')' },
     { ok: excedent >= 0, txt:'Le produit de la vente couvre le relais' + (excedent < 0 ? ' : il manquerait ' + eur0(-excedent) : '') }
   ];
-  const revenus = !isNaN(nb(v.revenus)) ? r2(nb(v.revenus)) : totalRevenus(m);
+  const revLignes = m.revenus.filter(l => (+l.montant || 0) > 0).map(l => {
+    const f = freqRevenu(l), mt = +l.montant || 0;
+    return { libelle:l.libelle, montant:mt, freq:f, retenu: f === 'mensuel' ? mt : f === 'annuel' ? r2(mt / 12) : 0 };
+  });
+  const revenusMois = r2(revLignes.reduce((t,x) => t + x.retenu, 0));
+  const manuel = !isNaN(nb(v.revenus));
+  const revenus = manuel ? r2(nb(v.revenus)) : revenusMois;
   const mensuGardees = r2(gardes.reduce((t,x) => t + x.mensu, 0));
   const mensuSoldees = r2(sold.reduce((t,x) => t + x.mensu, 0));
   const nouvelleRef = v.relais ? nouvelleApres : nouvelle;
@@ -1638,7 +1645,7 @@ function simuCalcul(){
   const capacite = coutParEuro > 0 ? r2(maxMensu / coutParEuro) : 0;
   const financeHorsPret = r2(apport + ptzMontant + relaisMontant);
   const prixMax = Math.max(0, r2((capacite + financeHorsPret - (+v.travaux || 0) - (+v.fraisDivers || 0)) / (1 + (+v.notairePct || 0) / 100)));
-  return { v, k, venteUtilisee, sold, gardes, crdSolde, iraTotal, fraisVente, fisc, produitNet, epargneUtilisee, apport, notaire, coutProjet, coutOperation,
+  return { v, k, epargneDispo, revLignes, revenusMois, revManuel:manuel, venteUtilisee, sold, gardes, crdSolde, iraTotal, fraisVente, fisc, produitNet, epargneUtilisee, apport, notaire, coutProjet, coutOperation,
            aEmprunter, reliquat, n, mensu, assur, nouvelle, revenus, mensuGardees, mensuSoldees, nouvelleRef, endettement,
            resteActuel, resteApres, resteRelais, capacite, prixMax, coutCredit:r2(mensu * n - aEmprunter),
            ptz, ptzMontant, relaisMontant, interetsMois, assurRelais, interetsTotal, coutRelais, excedent, aEmprunterApres, nouvelleApres,
@@ -1713,6 +1720,12 @@ function simuResultats(){
         ${r.excedent > 0 && r.aEmprunter ? simuLigne('Prêt principal après remboursement partiel', eur0(r.aEmprunterApres), '', 'Mensualité ramenée à ' + eur(r.nouvelleApres)) : ''}
       </div>` : ''}
     <div class="glass rounded-2xl p-5">
+      <h3 class="font-bold text-white mb-2">Revenus pris en compte</h3>
+      ${r.revLignes.map(x => simuLigne(x.libelle, eur0(x.retenu), x.retenu ? '' : 'text-slate-500',
+          x.freq === 'mensuel' ? 'Revenu mensuel' : x.freq === 'annuel' ? eur0(x.montant) + ' par an, divisé par 12' : 'Revenu ponctuel : non retenu')).join('') || simuLigne('Aucun revenu saisi ce mois-ci', eur0(0), 'text-slate-400')}
+      ${simuLigne('Revenus mensuels retenus', eur0(r.revenus), 'text-menthe', r.revManuel ? 'Montant saisi à la main (revenus du mois : ' + eur0(r.revenusMois) + ')' : 'Calculé à partir de ' + libMois(v.mois).toLowerCase() + ' : modifiable dans « Nouvel achat »')}
+    </div>
+    <div class="glass rounded-2xl p-5">
       <h3 class="font-bold text-white mb-2">Votre budget après projet</h3>
       ${simuLigne('Revenus mensuels', eur0(r.revenus))}
       ${simuLigne('Mensualités de crédit avant projet', eur(r.mensuSoldees + r.mensuGardees), '', 'Tous vos crédits actuels')}
@@ -1727,7 +1740,14 @@ function simuResultats(){
     <div class="glass rounded-2xl p-5">
       <h3 class="font-bold text-white mb-2">Ce que vous pouvez viser</h3>
       ${simuLigne('Capacité d’emprunt à ' + v.endettementMax + ' %', eur0(r.capacite), '', 'Le prêt seul, sans l’apport')}
-      ${simuLigne('+ Apport et financements', '+ ' + eur0(r.financeHorsPret), '', 'Vente utilisée, épargne' + (v.ptz ? ', PTZ' : '') + (v.relais ? ', relais' : ''))}
+      ${simuLigne('+ Vente utilisée', '+ ' + eur0(r.venteUtilisee), '', v.relais ? 'Avec un relais, la vente rembourse le relais' : '')}
+      ${simuLigne('+ Épargne utilisée', '+ ' + eur0(r.epargneUtilisee), '', 'Disponible : ' + eur0(r.epargneDispo))}
+      ${v.ptz && r.ptzMontant ? simuLigne('+ Prêt à taux zéro', '+ ' + eur0(r.ptzMontant)) : ''}
+      ${v.relais && r.relaisMontant ? simuLigne('+ Prêt relais', '+ ' + eur0(r.relaisMontant)) : ''}
+      <div class="flex gap-2 py-2">
+        <button onclick="simuEpTout()" class="flex-1 py-2 rounded-xl bg-menthe/15 border border-menthe/30 text-menthe text-xs font-semibold">Utiliser toute l’épargne</button>
+        <button onclick="simuEpZero()" class="flex-1 py-2 rounded-xl glass-soft text-xs font-semibold text-slate-300">Ne rien utiliser</button>
+      </div>
       ${simuLigne('Prix maximum du bien', eur0(r.prixMax), 'text-menthe', 'Frais de notaire et travaux déduits')}
     </div>`;
 }
@@ -1746,6 +1766,8 @@ function simuSet(c, val, persister){
 }
 function simuTxt(c, val){ simu()[c] = val; renderSimu(); S.majLe = Date.now(); sauver(); }
 function simuBool(c, on){ simu()[c] = !!on; renderSimu(); S.majLe = Date.now(); sauver(); }
+function simuEpTout(){ const v = simu(); S.livrets.forEach(lv => { const so = soldeLivret(lv, v.mois); if (so > 0) v.epargne[lv.id] = so; }); renderSimu(); S.majLe = Date.now(); sauver(); }
+function simuEpZero(){ simu().epargne = {}; renderSimu(); S.majLe = Date.now(); sauver(); }
 function simuRemb(id, on){ simu().rembourse[id] = !!on; simuMaj(true); }
 function simuEp(id, val){ simu().epargne[id] = parseFloat(String(val).replace(',', '.')) || 0; simuMaj(false); }
 function simuChamp(c, lib, aide, ph){
@@ -2711,7 +2733,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-i';
+const APP_VERSION = '2026-12-05-j';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

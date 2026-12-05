@@ -224,9 +224,8 @@
         <i class="fa-solid fa-wallet text-menthe"></i>
       </div>
       <div class="mr-auto min-w-0">
-        <h1 class="font-bold text-white leading-tight">Budget Foyer</h1>
-        <button id="lbl-code" title="Copier le code foyer"
-                class="text-[11px] text-slate-400 hover:text-menthe truncate max-w-[130px] block"></button>
+        <h1 class="font-bold text-white leading-tight">Family Viallard</h1>
+        <p id="lbl-code" class="text-[11px] text-slate-400 truncate max-w-[150px]">Budget du foyer</p>
       </div>
       <button id="btn-today" class="hidden h-9 px-3 rounded-xl glass-soft text-xs font-semibold text-azur shrink-0" title="Revenir au mois en cours">
         <i class="fa-solid fa-calendar-day mr-1"></i>Aujourd’hui
@@ -2126,7 +2125,6 @@ let moisDuJour = null;
 function rendre(){
   if (!S) return;
   sauverVue();
-  document.getElementById('lbl-code').textContent = S.codeFoyer;
   document.getElementById('sel-mois').value  = VUE.mois;
   document.getElementById('sel-annee').value = VUE.annee;
   assurerMois(cle(VUE.annee, VUE.mois));
@@ -2159,7 +2157,6 @@ function deplacer(n){
   document.querySelectorAll('.navbtn').forEach(b => b.onclick = () => b.dataset.tab === 'plus' ? ouvrirPlus() : allerOnglet(b.dataset.tab));
   document.getElementById('btn-today').onclick = () => { const a = moisActuel(); VUE.annee = a.annee; VUE.mois = a.mois; assurerMois(cle(VUE.annee, VUE.mois)); sauver(); };
   document.getElementById('btn-save').onclick = () => { sauver(false); pousserCloud(); toast('Budget enregistré'); };
-  document.getElementById('lbl-code').onclick = () => copier(S.codeFoyer);
   document.getElementById('btn-copy-code').onclick = () => copier(document.getElementById('input-code').value);
   document.getElementById('btn-fb-connect').onclick = () => {
     const t = document.getElementById('input-fb').value.trim();
@@ -2217,7 +2214,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-c';
+const APP_VERSION = '2026-12-05-d';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

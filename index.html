@@ -985,6 +985,7 @@ function suiviMajAffichage(m){
     el('suivi-est').textContent = c.estime === null ? '—' : eur(c.estime);
     el('suivi-est').style.color = c.estime !== null && c.estime < 0 ? '#C2453C' : '#141413';
   }
+  if (el('suivi-banque-aff')) el('suivi-banque-aff').textContent = c.banque === null ? '—' : eur(c.banque);
   if (el('suivi-payer')) el('suivi-payer').textContent = eur(c.aPayer);
   if (el('suivi-recevoir')) el('suivi-recevoir').textContent = eur(c.aRecevoir);
   if (el('suivi-ecart')){
@@ -1031,7 +1032,7 @@ function groupeSuivi(titre, icone, couleur, type, cat, lignes){
   return `<div class="glass rounded-2xl p-4">
     <div class="flex items-center justify-between gap-2 mb-1">
       <h3 class="font-bold text-white text-sm sm:text-base min-w-0"><i class="fa-solid ${icone} mr-2" style="color:${couleur}"></i>${titre}</h3>
-      <span class="text-xs text-slate-400 shrink-0">${restant > 0 ? 'reste ' + eur(restant) : (act.length ? 'tout pointé ✓' : '')}</span>
+      <span class="text-xs text-slate-400 shrink-0 text-right">${restant > 0 ? (type === 'revenu' ? 'pas encore reçu : ' : 'reste à payer : ') + eur(restant) : (act.length ? (type === 'revenu' ? 'tout reçu ✓' : 'tout payé ✓') : '')}</span>
     </div>
     ${act.map(l => `<button class="srow ${l.pointe ? 'fait' : ''}" onclick="pointer('${type}','${l.id}')">
         <span class="sbox"><i class="fa-solid fa-check"></i></span>
@@ -1055,18 +1056,20 @@ function renderSuivi(){
                class="w-full bg-transparent text-3xl font-extrabold num border-b border-dashed border-white/15 focus:border-menthe pb-1">
         <div class="mt-5 text-xs text-slate-400">Il te restera à la fin de ${libMois(k).toLowerCase()}</div>
         <div id="suivi-est" class="text-4xl font-extrabold num"></div>
-        <div class="text-xs text-slate-400 mt-1">
-          − <span id="suivi-payer" class="num"></span> à payer · + <span id="suivi-recevoir" class="num"></span> à recevoir
+        <div class="text-xs text-slate-400 mt-2 space-y-0.5">
+          <div class="flex justify-between"><span>Solde de ta banque</span><span id="suivi-banque-aff" class="num"></span></div>
+          <div class="flex justify-between"><span>+ Revenus <b>pas encore reçus</b> (non cochés)</span><span id="suivi-recevoir" class="num"></span></div>
+          <div class="flex justify-between"><span>− Dépenses <b>pas encore payées</b> (non cochées)</span><span id="suivi-payer" class="num"></span></div>
         </div>
         <div id="suivi-ecart" class="text-[11px] text-slate-500 mt-1"></div>
         <div class="sbar mt-4"><i id="suivi-prog" style="width:0%"></i></div>
         <div id="suivi-nb" class="text-[11px] text-slate-500 mt-1"></div>
         <p class="text-[11px] text-slate-500 mt-3 leading-relaxed">
-          Coche chaque ligne <b>quand elle est passée sur ton compte</b> : le solde indiqué en haut tient déjà compte des lignes cochées.
-          Ce qui n’est pas coché est déduit (dépenses) ou ajouté (revenus à venir).
+          Coche une ligne <b>dès qu’elle est déjà passée sur ton compte</b> (salaire reçu, facture prélevée) : ton solde la contient déjà.
+          Les lignes non cochées sont encore à venir : les revenus s’ajoutent, les dépenses se retirent.
         </p>
       </div>
-      ${groupeSuivi('À recevoir','fa-arrow-trend-up','#2F8F65','revenu','revenu',m.revenus)}
+      ${groupeSuivi('Revenus (coche = déjà reçu)','fa-arrow-trend-up','#2F8F65','revenu','revenu',m.revenus)}
       ${Object.keys(CATS).map(cat => groupeSuivi(CATS[cat].nom, CATS[cat].icone, CATS[cat].couleur, 'charge', cat, m.charges.filter(l => l.categorie === cat))).join('')}
       <button onclick="reinitialiserCoches()" class="w-full py-2.5 rounded-xl glass-soft text-xs text-slate-400">Tout décocher pour ce mois</button>
     </div>`;

@@ -208,6 +208,7 @@
     </details>
 
     <p id="login-msg" class="text-sm mt-4 text-center"></p>
+    <p id="login-version" class="text-[10px] text-slate-500 mt-3 text-center"></p>
   </div>
 </section>
 
@@ -1526,7 +1527,8 @@ function renderParams(){
           <button onclick="copierLienConnexion()" class="py-3 rounded-xl bg-azur/15 border border-azur/30 text-azur font-semibold text-sm"><i class="fa-regular fa-copy mr-1.5"></i>Copier le lien de connexion</button>
           <button onclick="deconnecter()" class="py-3 rounded-xl glass-soft text-slate-300 font-semibold text-sm"><i class="fa-solid fa-right-from-bracket mr-1.5"></i>Déconnecter cet appareil</button>
         </div>
-        <p class="text-[11px] text-slate-500 mt-2">Le lien contient ton code foyer et la configuration Firestore : garde-le pour toi, comme un mot de passe.</p>
+        <p class="text-[11px] text-slate-500 mt-2">Version de l’application : ${APP_VERSION}</p>
+        <p class="text-[11px] text-slate-500 mt-1">Le lien contient ton code foyer et la configuration Firestore : garde-le pour toi, comme un mot de passe.</p>
       </div>
 
       <div class="glass rounded-2xl p-5">
@@ -2214,6 +2216,19 @@ function demarrer(){
   allerOnglet(VUE.onglet || 'dashboard');
   sauverLocal();
 }
+/* ---------- Version et mise à jour automatique ---------- */
+const APP_VERSION = '2026-12-05-c';
+function verifierMiseAJour(){
+  if (!window.fetch || location.protocol === 'file:') return;
+  fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })
+    .then(r => r.text())
+    .then(t => {
+      const m = t.match(/const APP_VERSION = '([^']+)'/);
+      if (!m || m[1] === APP_VERSION) return;
+      try{ if (sessionStorage.getItem('maj-' + m[1])) return; sessionStorage.setItem('maj-' + m[1], '1'); }catch(e){}
+      location.replace(location.pathname + '?v=' + Date.now() + location.hash);
+    }).catch(() => {});
+}
 /* ---------- Connexion automatique ---------- */
 function genererLien(){
   const cfg = localStorage.getItem('budget-foyer::firebase');
@@ -2252,10 +2267,14 @@ function demarrageAuto(){
 }
 /* Si l'application reste ouverte d'un mois sur l'autre, elle suit le calendrier */
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !S || !moisDuJour) return;
+  if (document.hidden) return;
+  verifierMiseAJour();
+  if (!S || !moisDuJour) return;
   const a = moisActuel(), k = cle(a.annee, a.mois);
   if (k !== moisDuJour){ moisDuJour = k; VUE.annee = a.annee; VUE.mois = a.mois; assurerMois(k); sauver(); }
 });
+verifierMiseAJour();
+document.getElementById('login-version').textContent = 'Version ' + APP_VERSION;
 demarrageAuto();
 </script>
 </body>

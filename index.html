@@ -1470,7 +1470,7 @@ const PTZ_QUOTITES = { collectif:[50,40,40,20], maison:[30,20,20,10], ancien:[50
 const PTZ_DUREES = [{ total:25, differe:10 }, { total:20, differe:8 }, { total:15, differe:2 }, { total:10, differe:0 }];
 
 const SIMU_DEFAUT = { mois:null, prixVente:0, fraisVentePct:5, fraisVenteFixe:0, iraPct:3,
-  rembourse:{}, epargne:{}, prixAchat:0, notairePct:7.5, travaux:0, fraisDivers:0,
+  rembourse:{}, epargne:{}, venteApport:'', prixAchat:0, notairePct:7.5, travaux:0, fraisDivers:0,
   taux:3.5, duree:20, assurPct:0.3, revenus:'', endettementMax:35,
   /* fiscalité de la vente */
   rp:true, acqPrix:0, acqMois:'', acqFraisReel:'', acqTravauxReel:'', remploi:false, remploiMontant:'',
@@ -1479,7 +1479,7 @@ const SIMU_DEFAUT = { mois:null, prixVente:0, fraisVentePct:5, fraisVenteFixe:0,
   ptzTranche:'auto', ptzQuotite:'', ptzManuel:'',
   /* prêt relais */
   relais:false, relaisQuot:70, relaisTaux:4.5, relaisAssur:0.3, relaisDuree:12, relaisFranchise:'partielle', relaisEnVente:false };
-const SIMU_BLANCS = ['revenus','acqFraisReel','acqTravauxReel','remploiMontant','ptzRfr','ptzQuotite','ptzManuel'];
+const SIMU_BLANCS = ['venteApport','revenus','acqFraisReel','acqTravauxReel','remploiMontant','ptzRfr','ptzQuotite','ptzManuel'];
 
 function simu(){
   if (!S.simuImmo) S.simuImmo = JSON.parse(JSON.stringify(SIMU_DEFAUT));
@@ -1591,7 +1591,8 @@ function simuCalcul(){
   const notaire = r2((+v.prixAchat || 0) * (+v.notairePct || 0) / 100);
   const coutProjet = r2((+v.prixAchat || 0) + notaire + (+v.travaux || 0) + (+v.fraisDivers || 0));
   const coutOperation = r2((+v.prixAchat || 0) + (+v.travaux || 0));
-  const venteCash = v.relais ? 0 : produitNet;
+  const venteUtilisee = v.relais ? 0 : (isNaN(nb(v.venteApport)) ? produitNet : Math.min(Math.max(0, nb(v.venteApport)), Math.max(0, produitNet)));
+  const venteCash = venteUtilisee;
   const apport = r2(venteCash + epargneUtilisee);
   const besoin = Math.max(0, r2(coutProjet - apport));
   const ptz = v.ptz ? ptzCalcul(v, coutOperation, besoin) : null;
@@ -1637,7 +1638,7 @@ function simuCalcul(){
   const capacite = coutParEuro > 0 ? r2(maxMensu / coutParEuro) : 0;
   const financeHorsPret = r2(apport + ptzMontant + relaisMontant);
   const prixMax = Math.max(0, r2((capacite + financeHorsPret - (+v.travaux || 0) - (+v.fraisDivers || 0)) / (1 + (+v.notairePct || 0) / 100)));
-  return { v, k, sold, gardes, crdSolde, iraTotal, fraisVente, fisc, produitNet, epargneUtilisee, apport, notaire, coutProjet, coutOperation,
+  return { v, k, venteUtilisee, sold, gardes, crdSolde, iraTotal, fraisVente, fisc, produitNet, epargneUtilisee, apport, notaire, coutProjet, coutOperation,
            aEmprunter, reliquat, n, mensu, assur, nouvelle, revenus, mensuGardees, mensuSoldees, endettement,
            resteActuel, resteApres, resteRelais, capacite, prixMax, coutCredit:r2(mensu * n - aEmprunter),
            ptz, ptzMontant, relaisMontant, interetsMois, assurRelais, interetsTotal, coutRelais, excedent, aEmprunterApres, nouvelleApres,
@@ -1681,14 +1682,14 @@ function simuResultats(){
       ${f.impot ? simuLigne('dont prélèvements sociaux 17,2 %', eur0(f.ps), 'text-slate-400', 'Base ' + eur0(f.pvPS) + ' après abattement de ' + (Math.round(f.abPS * 100) / 100) + ' %') : ''}
       ${f.surtaxe ? simuLigne('dont surtaxe plus-values élevées', eur0(f.surtaxe), 'text-slate-400') : ''}
       ${simuLigne('Produit net de la vente', eur0(r.produitNet), r.produitNet >= 0 ? 'text-menthe' : 'text-corail')}
-      ${simuLigne('Épargne utilisée', '+ ' + eur0(r.epargneUtilisee))}
     </div>
     <div class="glass rounded-2xl p-5">
       <h3 class="font-bold text-white mb-2">Nouvel achat et financement</h3>
       ${simuLigne('Prix + frais de notaire', eur0(v.prixAchat + r.notaire), '', 'Notaire ' + eur0(r.notaire))}
       ${simuLigne('Travaux et frais divers', eur0((+v.travaux || 0) + (+v.fraisDivers || 0)))}
       ${simuLigne('Coût total du projet', eur0(r.coutProjet))}
-      ${simuLigne('Apport (vente + épargne)', '− ' + eur0(r.apport))}
+      ${simuLigne('Produit de la vente utilisé', '− ' + eur0(r.venteUtilisee), '', v.relais ? 'Avec un relais, la vente rembourse le relais' : (r.produitNet > r.venteUtilisee ? 'Il reste ' + eur0(r.produitNet - r.venteUtilisee) + ' de côté' : ''))}
+      ${simuLigne('Épargne utilisée', '− ' + eur0(r.epargneUtilisee))}
       ${v.ptz ? simuLigne('Prêt à taux zéro', '− ' + eur0(r.ptzMontant), r.ptzMontant ? 'text-menthe' : 'text-slate-400', p && p.manuel ? 'Montant saisi à la main' : (p && p.eligible ? 'Tranche T' + p.tranche + ', quotité ' + p.quotite + ' %' : 'Conditions non remplies')) : ''}
       ${v.relais ? simuLigne('Prêt relais', '− ' + eur0(r.relaisMontant), r.relaisMontant ? 'text-menthe' : 'text-slate-400', 'Plafond ' + eur0(r.relaisPlafond)) : ''}
       ${simuLigne('Prêt principal à emprunter', eur0(r.aEmprunter), r.aEmprunter ? 'text-ambre' : 'text-menthe')}
@@ -1727,6 +1728,7 @@ function simuResultats(){
 }
 function simuMaj(persister){
   const el = document.getElementById('simu-res'); if (el) el.innerHTML = simuResultats();
+  const dp = document.getElementById('simu-dispo'); if (dp) dp.textContent = eur0(simuCalcul().produitNet);
   if (persister){ S.majLe = Date.now(); sauver(); }
 }
 function simuSet(c, val, persister){
@@ -1809,7 +1811,15 @@ function renderSimu(){
             ${v.remploi ? simuChamp('remploiMontant','Montant remployé dans la résidence principale (€)','Vide = prix du nouveau bien','prix du bien') : ''}`}
         </div>
         <div class="glass rounded-2xl p-5 space-y-3">
-          <h3 class="font-bold text-white">Épargne mobilisée</h3>
+          <h3 class="font-bold text-white">Apport : vente et épargne</h3>
+          ${v.relais ? '<p class="text-xs text-slate-400">Avec un prêt relais, le produit de la vente sert à rembourser le relais : il n’entre pas dans l’apport.</p>' : `
+          <div class="flex items-center gap-3">
+            <span class="min-w-0 flex-1"><span class="block text-sm text-white">Produit de la vente</span>
+              <span class="block text-[11px] text-slate-400">Disponible : <span id="simu-dispo">${eur0(simuCalcul().produitNet)}</span> · vide = tout utiliser</span></span>
+            <input type="number" inputmode="decimal" step="any" placeholder="tout" value="${v.venteApport === '' ? '' : v.venteApport}"
+              oninput="simuSet('venteApport',this.value,false)" onchange="simuSet('venteApport',this.value,true)"
+              class="w-32 bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
+          </div>`}
           ${livrets.length ? livrets.map(x => `
             <div class="flex items-center gap-3">
               <span class="min-w-0 flex-1"><span class="block text-sm text-white truncate">${x.lv.nom}</span>
@@ -2696,7 +2706,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-g';
+const APP_VERSION = '2026-12-05-h';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

@@ -536,12 +536,21 @@ const SECTIONS_DEFAUT = [
   { id:'couple',   nom:'Nous / Couple', icone:'fa-user-group',     couleur:'#3E7CB1' },
   { id:'luna',     nom:'Enfants',       icone:'fa-child-reaching', couleur:'#D0679A' },
   { id:'loisirs',  nom:'Loisirs',       icone:'fa-masks-theater',  couleur:'#7C5CBF' },
-  { id:'vacances', nom:'Vacances',      icone:'fa-umbrella-beach', couleur:'#C98A1B' }
+  { id:'vacances', nom:'Vacances',      icone:'fa-umbrella-beach', couleur:'#C98A1B' },
+  { id:'cadeaux',  nom:'Cadeaux',       icone:'fa-gift',           couleur:'#2F8F65' }
 ];
 const ICONES_SECTION = { 'fa-piggy-bank':'Tirelire', 'fa-gift':'Cadeaux', 'fa-umbrella-beach':'Vacances', 'fa-masks-theater':'Loisirs',
   'fa-car':'Voiture', 'fa-house':'Maison', 'fa-graduation-cap':'Études', 'fa-heart-pulse':'Santé', 'fa-user-group':'Couple', 'fa-child-reaching':'Enfants', 'fa-chart-line':'Placements' };
 const COULEURS_SECTION = ['#3E7CB1','#D0679A','#7C5CBF','#C98A1B','#2F8F65','#D4574E','#C96442'];
-function sections(){ if (!S.sections) S.sections = JSON.parse(JSON.stringify(SECTIONS_DEFAUT)); return S.sections; }
+function sections(){
+  if (!S.sections) S.sections = JSON.parse(JSON.stringify(SECTIONS_DEFAUT));
+  // ajout unique de « Cadeaux » pour les données créées avant cette section (supprimable ensuite)
+  if (!S.sectionCadeauxVue){
+    S.sectionCadeauxVue = true;
+    if (!S.sections.some(x => x.id === 'cadeaux')) S.sections.push({ ...SECTIONS_DEFAUT[4] });
+  }
+  return S.sections;
+}
 const totalSection = (sec, k) => r2(S.livrets.filter(l => l.section === sec).reduce((s,l) => s + soldeLivret(l,k), 0));
 const totalEpargne = k => r2(S.livrets.reduce((s,l) => s + soldeLivret(l,k), 0));
 

@@ -94,6 +94,26 @@
   input, select, textarea{ color:#141413; }
   input::placeholder, textarea::placeholder{ color:#a3a198; }
   .num{ font-variant-numeric: tabular-nums; }
+  /* Barre de navigation du bas */
+  .navbar{ position:fixed; left:0; right:0; bottom:0; z-index:40; background:rgba(251,250,246,.95);
+           -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid rgba(61,57,41,.12);
+           padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px)); }
+  .navbar .inner{ max-width:640px; margin:0 auto; display:grid; grid-template-columns:repeat(5,1fr); gap:2px; }
+  .navbtn{ display:flex; flex-direction:column; align-items:center; gap:3px; padding:7px 2px; border-radius:14px;
+           color:#6b6a63; font-size:10.5px; font-weight:600; background:transparent; border:0; }
+  .navbtn i{ font-size:19px; }
+  .navbtn.nav-on{ color:#A8472B; background:rgba(201,100,66,.11); }
+  /* Suivi du mois : lignes à cocher */
+  .srow{ display:flex; align-items:center; gap:12px; width:100%; padding:13px 2px; border:0; border-top:1px solid rgba(61,57,41,.08);
+         background:transparent; text-align:left; color:#141413; }
+  .sbox{ width:27px; height:27px; border-radius:9999px; border:2px solid #b9b5a4; display:grid; place-items:center; flex:none; color:transparent; font-size:13px; }
+  .srow.fait .sbox{ background:#2F8F65; border-color:#2F8F65; color:#fff; }
+  .srow.fait .slib, .srow.fait .smt{ text-decoration:line-through; opacity:.5; }
+  .slib{ flex:1; min-width:0; font-size:15px; line-height:1.25; word-break:break-word; }
+  .smt{ font-variant-numeric:tabular-nums; font-weight:700; font-size:15px; white-space:nowrap; }
+  .sbar{ height:8px; border-radius:99px; background:rgba(61,57,41,.10); overflow:hidden; }
+  .sbar > i{ display:block; height:100%; background:#2F8F65; border-radius:99px; transition:width .3s ease; }
+  .navspace{ height:calc(76px + env(safe-area-inset-bottom,0px)); }
   .no-bar::-webkit-scrollbar{ display:none; }
   .no-bar{ -ms-overflow-style:none; scrollbar-width:none; }
   ::-webkit-scrollbar{ width:10px; height:10px; }
@@ -188,22 +208,23 @@
 
   <!-- EN-TÊTE -->
   <header class="sticky top-0 z-30 -mx-3 sm:-mx-5 px-3 sm:px-5 pt-3 pb-3 bg-nuit-900/85 backdrop-blur-xl border-b border-white/5">
-    <div class="flex items-center gap-3 flex-wrap">
-      <div class="h-10 w-10 rounded-xl bg-menthe/15 border border-menthe/30 grid place-items-center shrink-0">
+    <div class="flex items-center gap-2 flex-nowrap">
+      <div class="h-9 w-9 rounded-xl bg-menthe/15 border border-menthe/30 grid place-items-center shrink-0">
         <i class="fa-solid fa-wallet text-menthe"></i>
       </div>
       <div class="mr-auto min-w-0">
         <h1 class="font-bold text-white leading-tight">Budget Foyer</h1>
         <button id="lbl-code" title="Copier le code foyer"
-                class="text-[11px] text-slate-400 hover:text-menthe truncate max-w-[200px] block"></button>
+                class="text-[11px] text-slate-400 hover:text-menthe truncate max-w-[130px] block"></button>
       </div>
-
-      <div id="badge-sync" class="flex items-center gap-2 px-3 py-1.5 rounded-full glass-soft text-xs shrink-0">
+      <button id="btn-today" class="hidden h-9 px-3 rounded-xl glass-soft text-xs font-semibold text-azur shrink-0" title="Revenir au mois en cours">
+        <i class="fa-solid fa-calendar-day mr-1"></i>Aujourd’hui
+      </button>
+      <div id="badge-sync" class="flex items-center gap-2 px-2.5 py-1.5 rounded-full glass-soft text-xs shrink-0">
         <span class="h-2 w-2 rounded-full bg-corail"></span><span>Local</span>
       </div>
-
-      <button id="btn-save" class="px-3 py-2 rounded-xl bg-menthe/15 border border-menthe/30 text-menthe text-sm font-semibold hover:bg-menthe/25 shrink-0">
-        <i class="fa-solid fa-floppy-disk mr-1"></i><span class="hidden sm:inline">Enregistrer</span>
+      <button id="btn-save" class="h-9 px-3 rounded-xl bg-menthe/15 border border-menthe/30 text-menthe text-sm font-semibold hover:bg-menthe/25 shrink-0" title="Enregistrer">
+        <i class="fa-solid fa-floppy-disk"></i><span class="hidden sm:inline ml-1">Enregistrer</span>
       </button>
     </div>
 
@@ -212,31 +233,34 @@
       <button id="btn-prev" class="h-10 w-10 rounded-xl glass-soft hover:bg-white/10 shrink-0" aria-label="Mois précédent">
         <i class="fa-solid fa-chevron-left text-slate-300"></i>
       </button>
-      <select id="sel-mois" class="flex-1 bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-white font-semibold"></select>
+      <select id="sel-mois" class="flex-1 min-w-0 bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-white font-semibold"></select>
       <select id="sel-annee" class="bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-white font-semibold"></select>
       <button id="btn-next" class="h-10 w-10 rounded-xl glass-soft hover:bg-white/10 shrink-0" aria-label="Mois suivant">
         <i class="fa-solid fa-chevron-right text-slate-300"></i>
       </button>
     </div>
-
-    <!-- ONGLETS (scrollables sur mobile) -->
-    <nav id="tabs" class="flex gap-2 mt-3 overflow-x-auto no-bar pb-0.5">
-      <button data-tab="dashboard" class="tabbtn shrink-0 px-4 py-2 rounded-xl glass-soft text-sm font-semibold whitespace-nowrap"><i class="fa-solid fa-chart-pie mr-1.5"></i>Tableau de bord</button>
-      <button data-tab="saisie"    class="tabbtn shrink-0 px-4 py-2 rounded-xl glass-soft text-sm font-semibold whitespace-nowrap"><i class="fa-solid fa-pen-to-square mr-1.5"></i>Saisie du mois</button>
-      <button data-tab="emprunts"  class="tabbtn shrink-0 px-4 py-2 rounded-xl glass-soft text-sm font-semibold whitespace-nowrap"><i class="fa-solid fa-building-columns mr-1.5"></i>Emprunts</button>
-      <button data-tab="epargne"   class="tabbtn shrink-0 px-4 py-2 rounded-xl glass-soft text-sm font-semibold whitespace-nowrap"><i class="fa-solid fa-piggy-bank mr-1.5"></i>Épargne</button>
-      <button data-tab="previ"     class="tabbtn shrink-0 px-4 py-2 rounded-xl glass-soft text-sm font-semibold whitespace-nowrap"><i class="fa-solid fa-chart-line mr-1.5"></i>Prévisionnel 10 ans</button>
-      <button data-tab="params"    class="tabbtn shrink-0 px-4 py-2 rounded-xl glass-soft text-sm font-semibold whitespace-nowrap"><i class="fa-solid fa-sliders mr-1.5"></i>Réglages</button>
-    </nav>
   </header>
 
   <section id="tab-dashboard" class="tabpane mt-5"></section>
+  <section id="tab-suivi"     class="tabpane mt-5 hidden"></section>
   <section id="tab-saisie"    class="tabpane mt-5 hidden"></section>
   <section id="tab-emprunts"  class="tabpane mt-5 hidden"></section>
   <section id="tab-epargne"   class="tabpane mt-5 hidden"></section>
   <section id="tab-previ"     class="tabpane mt-5 hidden"></section>
   <section id="tab-params"    class="tabpane mt-5 hidden"></section>
+  <div class="navspace"></div>
 </main>
+
+<!-- BARRE DE NAVIGATION -->
+<nav class="navbar" id="navbar" style="display:none">
+  <div class="inner">
+    <button class="navbtn" data-tab="dashboard"><i class="fa-solid fa-house"></i>Accueil</button>
+    <button class="navbtn" data-tab="suivi"><i class="fa-solid fa-list-check"></i>Suivi</button>
+    <button class="navbtn" data-tab="saisie"><i class="fa-solid fa-pen-to-square"></i>Budget</button>
+    <button class="navbtn" data-tab="epargne"><i class="fa-solid fa-piggy-bank"></i>Épargne</button>
+    <button class="navbtn" data-tab="plus"><i class="fa-solid fa-ellipsis"></i>Plus</button>
+  </div>
+</nav>
 
 <!-- MODALE GÉNÉRIQUE -->
 <div id="modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5">
@@ -250,7 +274,7 @@
 </div>
 
 <!-- NOTIFICATION -->
-<div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-5 py-3 rounded-xl glass text-sm font-semibold"></div>
+<div id="toast" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-[60] px-5 py-3 rounded-xl glass text-sm font-semibold"></div>
 
 <input type="file" id="file-import" accept="application/json" class="hidden">
 
@@ -453,9 +477,9 @@ const freqRevenu = l => l.freq || (l.recurrent === false ? 'annuel' : 'mensuel')
 function clonerMois(src, k){
   const m = { cle:k, soldeCompte:null, soldeManuel:false, revenus:[], charges:[] };
   src.revenus.filter(l => freqRevenu(l) === 'mensuel')
-             .forEach(l => m.revenus.push({ ...l, id:uid() }));
+             .forEach(l => m.revenus.push({ ...l, id:uid(), pointe:false }));
   src.charges.filter(l => l.categorie !== 'variable').forEach(l => {
-    const n = { ...l, id:uid() };
+    const n = { ...l, id:uid(), pointe:false };
     if (n.empruntIds) n.montant = montantLigneEmprunt(n, k);       // échéances recalculées
     else if (n.livretId){                                          // virements d'épargne à jour
       const lv = S.livrets.find(x => x.id === n.livretId);
@@ -469,8 +493,8 @@ function clonerMois(src, k){
   // on les reprend sur le même mois de l'année précédente s'il a été saisi.
   const anPasse = S.mois[addMois(k, -12)];
   if (anPasse){
-    anPasse.revenus.filter(l => freqRevenu(l) === 'annuel').forEach(l => m.revenus.push({ ...l, id:uid() }));
-    anPasse.charges.filter(l => l.categorie === 'variable' && l.annuel === true).forEach(l => m.charges.push({ ...l, id:uid() }));
+    anPasse.revenus.filter(l => freqRevenu(l) === 'annuel').forEach(l => m.revenus.push({ ...l, id:uid(), pointe:false }));
+    anPasse.charges.filter(l => l.categorie === 'variable' && l.annuel === true).forEach(l => m.charges.push({ ...l, id:uid(), pointe:false }));
   }
 
   m.soldeCompte = r2(soldeFin(src));                               // valeur de repli ; le solde de départ suit automatiquement le mois précédent
@@ -682,8 +706,21 @@ function renderDashboard(){
   const crdTotal = r2(empActifs.reduce((s,x) => s + x.st.crd, 0));
   const mensu = r2(empActifs.reduce((s,x) => s + x.st.echeance, 0));
 
+  const sv = suiviCalcul(m);
   document.getElementById('tab-dashboard').innerHTML = `
     <div class="fade-in space-y-5">
+
+      <button onclick="allerOnglet('suivi')" class="w-full glass rounded-2xl p-4 text-left flex items-center gap-3">
+        <span class="h-11 w-11 rounded-xl bg-menthe/15 grid place-items-center text-menthe shrink-0"><i class="fa-solid fa-list-check"></i></span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-xs text-slate-400">Suivi de ${libMois(k).toLowerCase()}</span>
+          ${sv.estime === null
+            ? '<span class="block font-semibold text-white">Renseigne ton solde bancaire pour suivre le mois</span>'
+            : `<span class="block text-xl font-extrabold num ${sv.estime < 0 ? 'text-corail' : 'text-white'}">${eur(sv.estime)} <span class="text-xs font-normal text-slate-400">prévus fin de mois</span></span>`}
+          <span class="block text-[11px] text-slate-500">${sv.faits} / ${sv.total} lignes pointées</span>
+        </span>
+        <i class="fa-solid fa-chevron-right text-slate-400"></i>
+      </button>
 
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="glass rounded-2xl p-4">
@@ -927,6 +964,113 @@ function renderSaisie(){
         Les lignes adossées à un emprunt sont recalculées sur l'échéancier réel et tombent à 0 dès que le prêt est soldé.
       </div>
     </div>`;
+}
+
+/* ==========================================================================================
+   11 bis. SUIVI DU MOIS — solde bancaire + dépenses à cocher au fil de l'eau
+   ========================================================================================== */
+const lignesActives = arr => arr.filter(l => (+l.montant || 0) !== 0);
+function suiviCalcul(m){
+  const rev = lignesActives(m.revenus), chg = lignesActives(m.charges);
+  const aRecevoir = r2(rev.filter(l => !l.pointe).reduce((t,l) => t + (+l.montant || 0), 0));
+  const aPayer    = r2(chg.filter(l => !l.pointe).reduce((t,l) => t + (+l.montant || 0), 0));
+  const banque = (m.soldeBanque === null || m.soldeBanque === undefined || m.soldeBanque === '') ? null : +m.soldeBanque;
+  return { aRecevoir, aPayer, banque,
+           estime: banque === null ? null : r2(banque + aRecevoir - aPayer),
+           faits: rev.concat(chg).filter(l => l.pointe).length, total: rev.length + chg.length };
+}
+function suiviMajAffichage(m){
+  const c = suiviCalcul(m), el = id => document.getElementById(id);
+  if (el('suivi-est')){
+    el('suivi-est').textContent = c.estime === null ? '—' : eur(c.estime);
+    el('suivi-est').style.color = c.estime !== null && c.estime < 0 ? '#C2453C' : '#141413';
+  }
+  if (el('suivi-payer')) el('suivi-payer').textContent = eur(c.aPayer);
+  if (el('suivi-recevoir')) el('suivi-recevoir').textContent = eur(c.aRecevoir);
+  if (el('suivi-ecart')){
+    const prevu = soldeFin(m);
+    el('suivi-ecart').innerHTML = c.estime === null ? '' :
+      `Prévu au budget : ${eur(prevu)} · écart <b class="${c.estime - prevu >= 0 ? 'text-menthe' : 'text-corail'}">${c.estime - prevu >= 0 ? '+' : ''}${eur(r2(c.estime - prevu))}</b>`;
+  }
+  if (el('suivi-prog')) el('suivi-prog').style.width = (c.total ? c.faits / c.total * 100 : 0).toFixed(0) + '%';
+  if (el('suivi-nb')) el('suivi-nb').textContent = c.faits + ' / ' + c.total + ' pointés';
+}
+function majBanque(v){
+  const m = moisCourant();
+  m.soldeBanque = (v === '' || v === null) ? null : r2(v);
+  clearTimeout(timerSolde); sauver(false); suiviMajAffichage(m);
+}
+function majBanqueLive(v){
+  const m = moisCourant();
+  m.soldeBanque = (v === '' || v === null) ? null : r2(v);
+  suiviMajAffichage(m);
+  clearTimeout(timerSolde);
+  timerSolde = setTimeout(() => sauver(false), 500);
+}
+function pointer(type, id){
+  const m = moisCourant();
+  const l = (type === 'revenu' ? m.revenus : m.charges).find(x => x.id === id); if (!l) return;
+  l.pointe = !l.pointe;
+  sauver();
+}
+function pointerGroupe(cat, valeur){
+  const m = moisCourant();
+  (cat === 'revenu' ? m.revenus : m.charges.filter(l => l.categorie === cat)).forEach(l => { l.pointe = valeur; });
+  sauver();
+}
+function reinitialiserCoches(){
+  const m = moisCourant();
+  m.revenus.concat(m.charges).forEach(l => { l.pointe = false; });
+  sauver(); toast('Coches effacées');
+}
+function groupeSuivi(titre, icone, couleur, type, cat, lignes){
+  const act = lignesActives(lignes);
+  if (!act.length && cat !== 'variable') return '';
+  const restant = r2(act.filter(l => !l.pointe).reduce((t,l) => t + (+l.montant || 0), 0));
+  const toutFait = act.length > 0 && act.every(l => l.pointe);
+  return `<div class="glass rounded-2xl p-4">
+    <div class="flex items-center justify-between gap-2 mb-1">
+      <h3 class="font-bold text-white text-sm sm:text-base min-w-0"><i class="fa-solid ${icone} mr-2" style="color:${couleur}"></i>${titre}</h3>
+      <span class="text-xs text-slate-400 shrink-0">${restant > 0 ? 'reste ' + eur(restant) : (act.length ? 'tout pointé ✓' : '')}</span>
+    </div>
+    ${act.map(l => `<button class="srow ${l.pointe ? 'fait' : ''}" onclick="pointer('${type}','${l.id}')">
+        <span class="sbox"><i class="fa-solid fa-check"></i></span>
+        <span class="slib">${(l.libelle || '—').replace(/&/g,'&amp;').replace(/</g,'&lt;')}</span>
+        <span class="smt" style="color:${type === 'revenu' ? '#2A7F5A' : 'inherit'}">${type === 'revenu' ? '+' : ''}${eur(l.montant)}</span>
+      </button>`).join('') || '<div class="py-3 text-sm text-slate-500">Rien pour l’instant.</div>'}
+    <div class="flex items-center justify-between mt-2">
+      ${cat === 'variable' ? `<button onclick="ouvrirAjout('variable')" class="text-xs text-slate-400 hover:text-menthe"><i class="fa-solid fa-plus mr-1"></i>Ajouter une dépense</button>` : '<span></span>'}
+      ${act.length ? `<button onclick="pointerGroupe('${cat}', ${!toutFait})" class="text-xs text-azur">${toutFait ? 'Tout décocher' : 'Tout cocher'}</button>` : ''}
+    </div>
+  </div>`;
+}
+function renderSuivi(){
+  const k = cle(VUE.annee, VUE.mois), m = moisCourant(), c = suiviCalcul(m);
+  document.getElementById('tab-suivi').innerHTML = `
+    <div class="space-y-4">
+      <div class="glass rounded-2xl p-5">
+        <label class="block text-xs text-slate-400 mb-1" for="suivi-banque">Solde bancaire affiché par ta banque</label>
+        <input id="suivi-banque" type="number" step="0.01" inputmode="decimal" placeholder="0,00" value="${c.banque === null ? '' : c.banque}"
+               oninput="majBanqueLive(this.value)" onchange="majBanque(this.value)"
+               class="w-full bg-transparent text-3xl font-extrabold num border-b border-dashed border-white/15 focus:border-menthe pb-1">
+        <div class="mt-5 text-xs text-slate-400">Il te restera à la fin de ${libMois(k).toLowerCase()}</div>
+        <div id="suivi-est" class="text-4xl font-extrabold num"></div>
+        <div class="text-xs text-slate-400 mt-1">
+          − <span id="suivi-payer" class="num"></span> à payer · + <span id="suivi-recevoir" class="num"></span> à recevoir
+        </div>
+        <div id="suivi-ecart" class="text-[11px] text-slate-500 mt-1"></div>
+        <div class="sbar mt-4"><i id="suivi-prog" style="width:0%"></i></div>
+        <div id="suivi-nb" class="text-[11px] text-slate-500 mt-1"></div>
+        <p class="text-[11px] text-slate-500 mt-3 leading-relaxed">
+          Coche chaque ligne <b>quand elle est passée sur ton compte</b> : le solde indiqué en haut tient déjà compte des lignes cochées.
+          Ce qui n’est pas coché est déduit (dépenses) ou ajouté (revenus à venir).
+        </p>
+      </div>
+      ${groupeSuivi('À recevoir','fa-arrow-trend-up','#2F8F65','revenu','revenu',m.revenus)}
+      ${Object.keys(CATS).map(cat => groupeSuivi(CATS[cat].nom, CATS[cat].icone, CATS[cat].couleur, 'charge', cat, m.charges.filter(l => l.categorie === cat))).join('')}
+      <button onclick="reinitialiserCoches()" class="w-full py-2.5 rounded-xl glass-soft text-xs text-slate-400">Tout décocher pour ce mois</button>
+    </div>`;
+  suiviMajAffichage(m);
 }
 
 /* ==========================================================================================
@@ -1708,7 +1852,7 @@ function ouvrirLivret(id, sectionDefaut){
         <label class="block text-xs text-slate-400 mb-1">Taux annuel (%) — facultatif</label>
         <input id="l-taux" type="number" step="0.01" value="${l ? l.taux : 0}" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
       </div>
-      ${id && virementBudget(id, cle(VUE.annee, VUE.mois)) ? `<p class="text-[11px] text-slate-500"><i class="fa-solid fa-link mr-1 text-menthe"></i>Le virement est déjà dans le budget (Saisie du mois → Virements épargne) : modifier le montant ici met à jour les mois suivants.</p>` : `
+      ${id && virementBudget(id, cle(VUE.annee, VUE.mois)) ? `<p class="text-[11px] text-slate-500"><i class="fa-solid fa-link mr-1 text-menthe"></i>Le virement est déjà dans le budget (Budget → Virements épargne) : modifier le montant ici met à jour les mois suivants.</p>` : `
       <label class="flex items-start gap-2 text-xs text-slate-400">
         <input type="checkbox" id="l-budget" class="accent-menthe w-4 h-4 mt-0.5" ${id ? '' : 'checked'}>
         <span>Alimenter ce compte chaque mois depuis le budget<br><span class="text-[11px] text-slate-500">Ajoute une ligne « Virement → … » dans les Virements épargne, du mois affiché jusqu’aux mois suivants.</span></span>
@@ -1919,9 +2063,20 @@ function copier(txt){
   navigator.clipboard?.writeText(txt).then(() => toast('Code copié'))
     .catch(() => { const i = document.createElement('input'); i.value = txt; document.body.appendChild(i); i.select(); document.execCommand('copy'); i.remove(); toast('Code copié'); });
 }
+const PLUS_ONGLETS = ['emprunts','previ','params'];
+function ouvrirPlus(){
+  const it = (t, ico, titre, sous) => `<button onclick="fermerModal(); allerOnglet('${t}')" class="w-full flex items-center gap-3 p-3 rounded-2xl glass-soft text-left">
+      <span class="h-10 w-10 rounded-xl bg-menthe/15 grid place-items-center text-menthe shrink-0"><i class="fa-solid ${ico}"></i></span>
+      <span class="min-w-0"><span class="block font-semibold text-white">${titre}</span><span class="block text-xs text-slate-400">${sous}</span></span></button>`;
+  ouvrirModal('Plus', `<div class="space-y-2">
+    ${it('emprunts','fa-building-columns','Emprunts','Crédits, échéanciers et capital restant dû')}
+    ${it('previ','fa-chart-line','Prévisionnel 10 ans','Trajectoire du patrimoine et de la dette')}
+    ${it('params','fa-sliders','Réglages et données','Sauvegarde, import, synchronisation en ligne')}
+  </div>`);
+}
 function allerOnglet(t){
   VUE.onglet = t;
-  document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('tab-on', b.dataset.tab === t));
+  document.querySelectorAll('.navbtn').forEach(b => b.classList.toggle('nav-on', b.dataset.tab === t || (b.dataset.tab === 'plus' && PLUS_ONGLETS.includes(t))));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + t));
   rendre();
   window.scrollTo({ top:0, behavior:'smooth' });
@@ -1933,6 +2088,15 @@ function allerOnglet(t){
 /* Les libellés longs passent à la ligne au lieu d'être coupés */
 function ajusterHauteur(el){ el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
 function ajusterLibelles(){ document.querySelectorAll('textarea.lib-input').forEach(ajusterHauteur); }
+/* Mois réel d'aujourd'hui, borné à la plage de l'application */
+function moisActuel(){
+  const d = new Date();
+  let annee = d.getFullYear(), mois = d.getMonth() + 1;
+  if (annee < 2026){ annee = 2026; mois = 1; }
+  if (annee > 2046){ annee = 2046; mois = 12; }
+  return { annee, mois };
+}
+let moisDuJour = null;
 function rendre(){
   if (!S) return;
   sauverVue();
@@ -1941,8 +2105,10 @@ function rendre(){
   document.getElementById('sel-annee').value = VUE.annee;
   assurerMois(cle(VUE.annee, VUE.mois));
   ({ dashboard:renderDashboard, saisie:renderSaisie, emprunts:renderEmprunts,
-     epargne:renderEpargne, previ:renderPrevi, params:renderParams })[VUE.onglet]();
+     epargne:renderEpargne, previ:renderPrevi, params:renderParams, suivi:renderSuivi })[VUE.onglet]();
   ajusterLibelles();
+  const aj = moisActuel();
+  document.getElementById('btn-today').classList.toggle('hidden', aj.annee === VUE.annee && aj.mois === VUE.mois);
 }
 function deplacer(n){
   const k = addMois(cle(VUE.annee, VUE.mois), n);
@@ -1964,7 +2130,8 @@ function deplacer(n){
   sa.onchange = () => { VUE.annee = +sa.value; assurerMois(cle(VUE.annee,VUE.mois)); sauver(); };
   document.getElementById('btn-prev').onclick = () => deplacer(-1);
   document.getElementById('btn-next').onclick = () => deplacer(1);
-  document.querySelectorAll('.tabbtn').forEach(b => b.onclick = () => allerOnglet(b.dataset.tab));
+  document.querySelectorAll('.navbtn').forEach(b => b.onclick = () => b.dataset.tab === 'plus' ? ouvrirPlus() : allerOnglet(b.dataset.tab));
+  document.getElementById('btn-today').onclick = () => { const a = moisActuel(); VUE.annee = a.annee; VUE.mois = a.mois; assurerMois(cle(VUE.annee, VUE.mois)); sauver(); };
   document.getElementById('btn-save').onclick = () => { sauver(false); pousserCloud(); toast('Budget enregistré'); };
   document.getElementById('lbl-code').onclick = () => copier(S.codeFoyer);
   document.getElementById('btn-copy-code').onclick = () => copier(document.getElementById('input-code').value);
@@ -2001,17 +2168,26 @@ function demarrer(){
   viderCacheAmort();
   const vue = lireVue(code);            // on rouvre sur le mois quitté, pas sur janvier
   if (vue) VUE = vue;
+  const aujourdhui = moisActuel();                      // l'application s'ouvre toujours sur le mois en cours
+  VUE.annee = aujourdhui.annee; VUE.mois = aujourdhui.mois; moisDuJour = cle(aujourdhui.annee, aujourdhui.mois);
   S.codeFoyer = code;
   if (!S.parametres) S.parametres = { inflation:0, croissanceRevenus:0, rendement:0, horizon:2036 };
 
   document.getElementById('screen-login').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
+  document.getElementById('navbar').style.display = '';
 
   majBadge(false);
   if (db) ecouterCloud();
   allerOnglet(VUE.onglet || 'dashboard');
   sauverLocal();
 }
+/* Si l'application reste ouverte d'un mois sur l'autre, elle suit le calendrier */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !S || !moisDuJour) return;
+  const a = moisActuel(), k = cle(a.annee, a.mois);
+  if (k !== moisDuJour){ moisDuJour = k; VUE.annee = a.annee; VUE.mois = a.mois; assurerMois(k); sauver(); }
+});
 </script>
 </body>
 </html>

@@ -1457,9 +1457,30 @@ function calculerEmpruntForm(){
                     ', coût des intérêts ' + eur(r2(m * n - cap)) + '. Vérifie sur ton tableau d’amortissement : la banque peut arrondir autrement.';
 }
 
+/* Barèmes PTZ 2026 (décret n° 2025-299, sources presse) : zones, plafonds de ressources et d'opération, seuils de tranches.
+   Les seuils T2/T3 et les quotités de l'ancien sont à confirmer auprès de la banque : un champ manuel permet de les corriger. */
+const PTZ_ZONES = {
+  A:  { nom:'A bis / A', res:49000, op:150000, seuils:[25000, 31000, 37000] },
+  B1: { nom:'B1',        res:34500, op:135000, seuils:[21500, 26500, 30000] },
+  B2: { nom:'B2',        res:31500, op:110000, seuils:[18000, 22500, 27000] },
+  C:  { nom:'C',         res:28500, op:100000, seuils:[15000, 20000, 24000] }
+};
+const PTZ_COEF = [0, 1, 1.5, 1.8, 2.1, 2.4, 2.7, 3, 3.3];
+const PTZ_QUOTITES = { collectif:[50,40,40,20], maison:[30,20,20,10], ancien:[50,40,40,20] };
+const PTZ_DUREES = [{ total:25, differe:10 }, { total:20, differe:8 }, { total:15, differe:2 }, { total:10, differe:0 }];
+
 const SIMU_DEFAUT = { mois:null, prixVente:0, fraisVentePct:5, fraisVenteFixe:0, iraPct:3,
   rembourse:{}, epargne:{}, prixAchat:0, notairePct:7.5, travaux:0, fraisDivers:0,
-  taux:3.5, duree:20, assurPct:0.3, revenus:'', endettementMax:35 };
+  taux:3.5, duree:20, assurPct:0.3, revenus:'', endettementMax:35,
+  /* fiscalité de la vente */
+  rp:true, acqPrix:0, acqMois:'', acqFraisReel:'', acqTravauxReel:'', remploi:false, remploiMontant:'',
+  /* prêt à taux zéro */
+  ptz:false, ptzPrimo:'non', ptzRp:true, ptzType:'maison', ptzZone:'C', ptzPers:3, ptzRfr:'', ptzDpe:true,
+  ptzTranche:'auto', ptzQuotite:'', ptzManuel:'',
+  /* prêt relais */
+  relais:false, relaisQuot:70, relaisTaux:4.5, relaisAssur:0.3, relaisDuree:12, relaisFranchise:'partielle', relaisEnVente:false };
+const SIMU_BLANCS = ['revenus','acqFraisReel','acqTravauxReel','remploiMontant','ptzRfr','ptzQuotite','ptzManuel'];
+
 function simu(){
   if (!S.simuImmo) S.simuImmo = JSON.parse(JSON.stringify(SIMU_DEFAUT));
   const v = S.simuImmo;
@@ -1467,6 +1488,87 @@ function simu(){
   if (!v.mois) v.mois = cle(VUE.annee, VUE.mois);
   return v;
 }
+const nb = x => (x === '' || x == null) ? NaN : (parseFloat(String(x).replace(',', '.')));
+
+/* Impôt sur la plus-value immobilière (résidents, bien hors résidence principale) */
+function surtaxePV(pv){
+  if (pv <= 50000) return 0;
+  const t = [[60000, 0.02, 1/20], [100000, 0.02, 0], [110000, 0.03, 1/10], [150000, 0.03, 0], [160000, 0.04, 0.15],
+             [200000, 0.04, 0], [210000, 0.05, 0.20], [250000, 0.05, 0], [260000, 0.06, 0.25], [Infinity, 0.06, 0]];
+  for (const [max, taux, coef] of t){
+    if (pv <= max){
+      if (coef === 0) return r2(pv * taux);
+      return r2(pv * taux - (max - pv) * coef);
+    }
+  }
+  return 0;
+}
+function fiscaliteVente(v, k, fraisVente){
+  const out = { exonere:!!v.rp, motif:v.rp ? 'Résidence principale : plus-value exonérée' : '', pvBrute:0, annees:0, abIR:0, abPS:0, pvIR:0, pvPS:0, ir:0, ps:0, surtaxe:0, impot:0, details:[] };
+  if (v.rp) return out;
+  const prixAcq = +v.acqPrix || 0;
+  if (!(v.prixVente > 0) || !(prixAcq > 0) || !v.acqMois){ out.motif = 'Renseigne le prix et la date d’acquisition pour calculer la plus-value.'; out.incomplet = true; return out; }
+  const annees = Math.max(0, Math.floor(diffMois(v.acqMois, k) / 12));
+  const fraisAcq = isNaN(nb(v.acqFraisReel)) ? r2(prixAcq * 0.075) : r2(nb(v.acqFraisReel));
+  const travaux = isNaN(nb(v.acqTravauxReel)) ? (annees > 5 ? r2(prixAcq * 0.15) : 0) : r2(nb(v.acqTravauxReel));
+  out.annees = annees;
+  out.pvBrute = r2((+v.prixVente) - fraisVente - (prixAcq + fraisAcq + travaux));
+  out.details = ['Prix d’acquisition corrigé : ' + eur0(prixAcq + fraisAcq + travaux) + ' (frais ' + eur0(fraisAcq) + ', travaux ' + eur0(travaux) + ')'];
+  if (out.pvBrute <= 0){ out.motif = 'Pas de plus-value imposable (moins-value non imputable).'; return out; }
+  out.abIR = annees <= 5 ? 0 : annees <= 21 ? 6 * (annees - 5) : 100;
+  out.abPS = annees <= 5 ? 0 : annees <= 21 ? 1.65 * (annees - 5) : annees === 22 ? 28 : Math.min(100, 28 + 9 * (annees - 22));
+  let pv = out.pvBrute, partExo = 0;
+  if (v.remploi){
+    const remp = isNaN(nb(v.remploiMontant)) ? (+v.prixAchat || 0) : nb(v.remploiMontant);
+    partExo = Math.min(1, Math.max(0, remp / (+v.prixVente || 1)));
+    out.details.push('Exonération 1ʳᵉ cession : ' + Math.round(partExo * 100) + ' % de la plus-value (plafond 150 000 €)');
+    const exo = Math.min(pv * partExo, 150000); pv = pv - exo;
+  }
+  out.pvIR = r2(pv * (1 - out.abIR / 100)); out.pvPS = r2(pv * (1 - out.abPS / 100));
+  out.ir = r2(out.pvIR * 0.19); out.ps = r2(out.pvPS * 0.172); out.surtaxe = surtaxePV(out.pvIR);
+  out.impot = r2(out.ir + out.ps + out.surtaxe);
+  out.motif = 'Plus-value de ' + eur0(out.pvBrute) + ' après ' + annees + ' an' + (annees > 1 ? 's' : '') + ' de détention';
+  return out;
+}
+
+/* Prêt à taux zéro : conditions, tranche, quotité, montant */
+function ptzCalcul(v, coutOperation, besoin){
+  const z = PTZ_ZONES[v.ptzZone] || PTZ_ZONES.C;
+  const n = Math.min(8, Math.max(1, Math.round(+v.ptzPers || 1)));
+  const coef = PTZ_COEF[n], coefOp = Math.min(2.4, PTZ_COEF[Math.min(n, 5)]);
+  const rfr = nb(v.ptzRfr);
+  const ressources = Math.max(isNaN(rfr) ? 0 : rfr, coutOperation / 9);
+  const plafondRes = z.res * coef, plafondOp = z.op * coefOp;
+  const par = ressources / coef;
+  let tr = par <= z.seuils[0] ? 0 : par <= z.seuils[1] ? 1 : par <= z.seuils[2] ? 2 : 3;
+  if (v.ptzTranche !== 'auto') tr = Math.min(3, Math.max(0, parseInt(v.ptzTranche, 10) - 1));
+  const ancien = v.ptzType === 'ancien';
+  const partTravaux = (v.prixAchat + v.travaux) > 0 ? (+v.travaux || 0) / ((+v.prixAchat || 0) + (+v.travaux || 0)) : 0;
+  const cond = [
+    { ok: v.ptzPrimo !== 'non', txt: v.ptzPrimo === 'exception' ? 'Primo-accédant : exception (invalidité ou sinistre) déclarée' : 'Primo-accédant : aucune résidence principale détenue depuis 2 ans',
+      aide:'Un propriétaire de sa résidence principale (même mise en vente) n’y a pas droit tant qu’il ne l’a pas vendue depuis 2 ans.' },
+    { ok: !!v.ptzRp, txt:'Le bien sera votre résidence principale (entrée dans l’année)' },
+    { ok: !isNaN(rfr) && rfr > 0, txt:'Revenu fiscal de référence N-2 renseigné' },
+    { ok: ressources <= plafondRes, txt:'Ressources ' + eur0(ressources) + ' ≤ plafond ' + eur0(plafondRes) + ' (zone ' + z.nom + ', ' + n + ' pers.)' },
+    { ok: coutOperation > 0, txt:'Coût de l’opération renseigné' }
+  ];
+  if (ancien){
+    cond.push({ ok: v.ptzZone === 'B2' || v.ptzZone === 'C', txt:'Ancien : réservé aux zones B2 et C' });
+    cond.push({ ok: partTravaux >= 0.25, txt:'Ancien : travaux ≥ 25 % du coût (actuellement ' + Math.round(partTravaux * 100) + ' %)' });
+    cond.push({ ok: !!v.ptzDpe, txt:'Ancien : DPE classe D ou mieux après travaux' });
+  }
+  const eligible = cond.every(c => c.ok);
+  const qBase = PTZ_QUOTITES[ancien ? 'ancien' : v.ptzType === 'collectif' ? 'collectif' : 'maison'][tr];
+  const qManuelle = nb(v.ptzQuotite);
+  const quotite = isNaN(qManuelle) ? qBase : qManuelle;
+  const base = Math.min(coutOperation, plafondOp);
+  let montant = eligible ? r2(base * quotite / 100) : 0;
+  let manuel = false;
+  if (!isNaN(nb(v.ptzManuel)) && nb(v.ptzManuel) >= 0){ montant = r2(nb(v.ptzManuel)); manuel = true; }
+  montant = Math.min(montant, Math.max(0, besoin));
+  return { eligible, cond, tranche:tr + 1, quotite, base, plafondOp, plafondRes, ressources, montant, manuel, duree:PTZ_DUREES[tr] };
+}
+
 function simuCalcul(){
   const v = simu(), k = v.mois;
   assurerMois(k);
@@ -1475,77 +1577,140 @@ function simuCalcul(){
   S.emprunts.forEach(e => {
     const st = etatEmprunt(e, k), apres = etatEmprunt(e, addMois(k, 1));
     if (!st.crd && !st.actif) return;
+    const mensu = apres.echeance + (apres.actif ? (e.assuranceMensuelle || 0) : 0);
     if (v.rembourse[e.id] !== false){
       const ira = r2(Math.min(st.crd * (+v.iraPct || 0) / 100, st.crd * e.taux / 1200 * 6));
-      sold.push({ e, crd:st.crd, ira, mensu:apres.echeance + (apres.actif ? (e.assuranceMensuelle || 0) : 0) });
-    } else gardes.push({ e, crd:st.crd, mensu:apres.echeance + (apres.actif ? (e.assuranceMensuelle || 0) : 0) });
+      sold.push({ e, crd:st.crd, ira, mensu });
+    } else gardes.push({ e, crd:st.crd, mensu });
   });
   const crdSolde = r2(sold.reduce((t,x) => t + x.crd, 0)), iraTotal = r2(sold.reduce((t,x) => t + x.ira, 0));
   const fraisVente = r2((+v.prixVente || 0) * (+v.fraisVentePct || 0) / 100 + (+v.fraisVenteFixe || 0));
-  const produitNet = r2((+v.prixVente || 0) - fraisVente - crdSolde - iraTotal);
+  const fisc = fiscaliteVente(v, k, fraisVente);
+  const produitNet = r2((+v.prixVente || 0) - fraisVente - crdSolde - iraTotal - fisc.impot);
   const epargneUtilisee = r2(Object.values(v.epargne).reduce((t,x) => t + (+x || 0), 0));
-  const apport = r2(produitNet + epargneUtilisee);
   const notaire = r2((+v.prixAchat || 0) * (+v.notairePct || 0) / 100);
   const coutProjet = r2((+v.prixAchat || 0) + notaire + (+v.travaux || 0) + (+v.fraisDivers || 0));
-  const aEmprunter = Math.max(0, r2(coutProjet - apport));
+  const coutOperation = r2((+v.prixAchat || 0) + (+v.travaux || 0));
+  const venteCash = v.relais ? 0 : produitNet;
+  const apport = r2(venteCash + epargneUtilisee);
+  const besoin = Math.max(0, r2(coutProjet - apport));
+  const ptz = v.ptz ? ptzCalcul(v, coutOperation, besoin) : null;
+  const ptzMontant = ptz ? ptz.montant : 0;
+  const quot = (+v.relaisQuot || 0) / 100;
+  const relaisPlafond = Math.max(0, r2((+v.prixVente || 0) * quot - crdSolde));
+  const relaisMontant = v.relais ? Math.min(relaisPlafond, Math.max(0, r2(besoin - ptzMontant))) : 0;
+  const aEmprunter = Math.max(0, r2(besoin - ptzMontant - relaisMontant));
   const reliquat = Math.max(0, r2(apport - coutProjet));
   const n = Math.round((+v.duree || 0) * 12);
   const mensu = pmt(aEmprunter, v.taux, n);
   const assur = r2(aEmprunter * (+v.assurPct || 0) / 1200);
   const nouvelle = r2(mensu + assur);
-  const revenus = v.revenus !== '' && v.revenus != null ? r2(v.revenus) : totalRevenus(m);
+  /* prêt relais */
+  const dR = Math.round(+v.relaisDuree || 0), tR = (+v.relaisTaux || 0);
+  const totale = v.relaisFranchise === 'totale';
+  const interetsMois = totale ? 0 : r2(relaisMontant * tR / 1200);
+  const assurRelais = r2(relaisMontant * (+v.relaisAssur || 0) / 1200);
+  const interetsTotal = r2(totale ? relaisMontant * (Math.pow(1 + tR / 100, dR / 12) - 1) : interetsMois * dR);
+  const coutRelais = r2(interetsTotal + assurRelais * dR);
+  const excedent = v.relais ? r2(produitNet - relaisMontant - (totale ? interetsTotal : 0)) : 0;
+  const aEmprunterApres = Math.max(0, r2(aEmprunter - Math.max(0, excedent)));
+  const nouvelleApres = r2(pmt(aEmprunterApres, v.taux, n) + aEmprunterApres * (+v.assurPct || 0) / 1200);
+  const conditionsRelais = !v.relais ? [] : [
+    { ok: !!v.relaisEnVente, txt:'Le bien à vendre est en vente ou sous promesse', aide:'Les banques exigent un mandat ou une promesse de vente.' },
+    { ok: (+v.prixVente || 0) > 0, txt:'Valeur du bien à vendre renseignée' },
+    { ok: quot > 0 && quot <= 0.8, txt:'Quotité ' + Math.round(quot * 100) + ' % de la valeur (usuel 50 à 80 %, souvent 70 %)' },
+    { ok: dR >= 1 && dR <= 24, txt:'Durée ' + dR + ' mois (12 mois renouvelable une fois, 24 maximum)' },
+    { ok: !(totale && dR > 12), txt:'Franchise totale limitée à 12 mois' + (totale && dR > 12 ? ' : au-delà, les intérêts se paient chaque mois' : '') },
+    { ok: relaisMontant > 0, txt:'Montant du relais : ' + eur0(relaisMontant) + ' (valeur × quotité − capital restant dû ' + eur0(crdSolde) + ')' },
+    { ok: excedent >= 0, txt:'Le produit de la vente couvre le relais' + (excedent < 0 ? ' : il manquerait ' + eur0(-excedent) : '') }
+  ];
+  const revenus = !isNaN(nb(v.revenus)) ? r2(nb(v.revenus)) : totalRevenus(m);
   const mensuGardees = r2(gardes.reduce((t,x) => t + x.mensu, 0));
   const mensuSoldees = r2(sold.reduce((t,x) => t + x.mensu, 0));
-  const endettement = revenus > 0 ? r2((mensuGardees + nouvelle) / revenus * 100) : 0;
+  const nouvelleRef = v.relais ? nouvelleApres : nouvelle;
+  const endettement = revenus > 0 ? r2((mensuGardees + nouvelleRef) / revenus * 100) : 0;
   const resteActuel = resteMois(m);
-  const resteApres = r2(resteActuel + mensuSoldees - nouvelle);
+  const resteApres = r2(resteActuel + mensuSoldees - nouvelleRef);
+  const resteRelais = r2(resteActuel - nouvelle - interetsMois - assurRelais);
   const maxMensu = Math.max(0, r2(revenus * (+v.endettementMax || 35) / 100 - mensuGardees));
   const coutParEuro = n ? (pmt(1000000, v.taux, n) / 1000000 + (+v.assurPct || 0) / 1200) : 0;
   const capacite = coutParEuro > 0 ? r2(maxMensu / coutParEuro) : 0;
-  const prixMax = Math.max(0, r2((capacite + apport - (+v.travaux || 0) - (+v.fraisDivers || 0)) / (1 + (+v.notairePct || 0) / 100)));
-  return { v, k, sold, gardes, crdSolde, iraTotal, fraisVente, produitNet, epargneUtilisee, apport, notaire, coutProjet,
+  const financeHorsPret = r2(apport + ptzMontant + relaisMontant);
+  const prixMax = Math.max(0, r2((capacite + financeHorsPret - (+v.travaux || 0) - (+v.fraisDivers || 0)) / (1 + (+v.notairePct || 0) / 100)));
+  return { v, k, sold, gardes, crdSolde, iraTotal, fraisVente, fisc, produitNet, epargneUtilisee, apport, notaire, coutProjet, coutOperation,
            aEmprunter, reliquat, n, mensu, assur, nouvelle, revenus, mensuGardees, mensuSoldees, endettement,
-           resteActuel, resteApres, capacite, prixMax, coutCredit:r2(mensu * n - aEmprunter) };
+           resteActuel, resteApres, resteRelais, capacite, prixMax, coutCredit:r2(mensu * n - aEmprunter),
+           ptz, ptzMontant, relaisMontant, interetsMois, assurRelais, interetsTotal, coutRelais, excedent, aEmprunterApres, nouvelleApres,
+           conditionsRelais, relaisPlafond };
 }
 function simuLigne(lib, val, cls, aide){
   return `<div class="flex items-baseline justify-between gap-3 py-1.5 border-b border-white/5 last:border-0">
     <span class="text-sm text-slate-300">${lib}${aide ? `<span class="block text-[10px] text-slate-500">${aide}</span>` : ''}</span>
     <span class="num font-semibold whitespace-nowrap ${cls || 'text-white'}">${val}</span></div>`;
 }
+function simuConditions(titre, liste, aideBas){
+  return `<div class="glass rounded-2xl p-5">
+    <h3 class="font-bold text-white mb-2">${titre}</h3>
+    ${liste.map(c => `<div class="flex items-start gap-2 py-1.5 border-b border-white/5 last:border-0">
+      <span class="mt-0.5 shrink-0 font-bold ${c.ok ? 'text-menthe' : 'text-corail'}">${c.ok ? '✓' : '✗'}</span>
+      <span class="text-sm text-slate-300">${c.txt}${!c.ok && c.aide ? `<span class="block text-[10px] text-slate-500">${c.aide}</span>` : ''}</span></div>`).join('')}
+    ${aideBas ? `<p class="text-[10px] text-slate-500 mt-2">${aideBas}</p>` : ''}</div>`;
+}
 function simuResultats(){
-  const r = simuCalcul(), v = r.v;
+  const r = simuCalcul(), v = r.v, f = r.fisc;
   const tCls = r.endettement <= v.endettementMax ? 'text-menthe' : (r.endettement <= 40 ? 'text-ambre' : 'text-corail');
   const verdict = !(v.prixAchat > 0) ? 'Renseigne le prix du bien visé pour voir la faisabilité.'
     : r.endettement <= v.endettementMax ? 'Dans les clous : le taux d’endettement reste sous ' + v.endettementMax + ' %.'
     : r.endettement <= 40 ? 'Limite : au-dessus de ' + v.endettementMax + ' %, certaines banques refuseront.'
     : 'Trop élevé : il faut plus d’apport, un prix plus bas ou une durée plus longue.';
+  const p = r.ptz;
   return `
     <div class="glass rounded-2xl p-5">
-      <p class="text-xs text-slate-400">Après vente et remboursement des crédits</p>
+      <p class="text-xs text-slate-400">Produit net de la vente${v.relais ? ' (encaissé après le relais)' : ''}</p>
       <p class="text-3xl font-extrabold num ${r.produitNet >= 0 ? 'text-menthe' : 'text-corail'}">${eur0(r.produitNet)}</p>
-      <p class="text-xs text-slate-400 mt-1">Il te reste ${eur0(r.apport)} d’apport avec l’épargne utilisée.</p>
+      <p class="text-xs text-slate-400 mt-1">Apport disponible pour l’achat : ${eur0(r.apport)}${v.relais ? ' (hors vente, financée par le relais)' : ''}.</p>
     </div>
     <div class="glass rounded-2xl p-5">
       <h3 class="font-bold text-white mb-2">Vente de votre bien</h3>
       ${simuLigne('Prix de vente', eur0(v.prixVente))}
       ${simuLigne('Frais de vente', '− ' + eur0(r.fraisVente))}
-      ${r.sold.map(x => simuLigne('Crédit soldé : ' + x.e.nom, '− ' + eur0(x.crd), 'text-corail', x.ira ? 'dont indemnités estimées ' + eur0(x.ira) + ' en plus' : '')).join('') || simuLigne('Aucun crédit remboursé', eur0(0), 'text-slate-400')}
+      ${r.sold.map(x => simuLigne('Crédit soldé : ' + x.e.nom, '− ' + eur0(x.crd), 'text-corail', x.ira ? 'plus indemnités estimées ' + eur0(x.ira) : '')).join('') || simuLigne('Aucun crédit remboursé', eur0(0), 'text-slate-400')}
       ${r.iraTotal ? simuLigne('Indemnités de remboursement anticipé', '− ' + eur0(r.iraTotal), 'text-corail') : ''}
+      ${simuLigne('Impôt sur la plus-value', f.exonere ? 'Exonéré' : '− ' + eur0(f.impot), f.exonere ? 'text-menthe' : 'text-corail', f.motif)}
+      ${f.impot ? simuLigne('dont impôt sur le revenu 19 %', eur0(f.ir), 'text-slate-400', 'Base ' + eur0(f.pvIR) + ' après abattement de ' + f.abIR + ' %') : ''}
+      ${f.impot ? simuLigne('dont prélèvements sociaux 17,2 %', eur0(f.ps), 'text-slate-400', 'Base ' + eur0(f.pvPS) + ' après abattement de ' + (Math.round(f.abPS * 100) / 100) + ' %') : ''}
+      ${f.surtaxe ? simuLigne('dont surtaxe plus-values élevées', eur0(f.surtaxe), 'text-slate-400') : ''}
       ${simuLigne('Produit net de la vente', eur0(r.produitNet), r.produitNet >= 0 ? 'text-menthe' : 'text-corail')}
       ${simuLigne('Épargne utilisée', '+ ' + eur0(r.epargneUtilisee))}
-      ${simuLigne('Apport total', eur0(r.apport), 'text-menthe')}
     </div>
     <div class="glass rounded-2xl p-5">
-      <h3 class="font-bold text-white mb-2">Nouvel achat</h3>
+      <h3 class="font-bold text-white mb-2">Nouvel achat et financement</h3>
       ${simuLigne('Prix + frais de notaire', eur0(v.prixAchat + r.notaire), '', 'Notaire ' + eur0(r.notaire))}
       ${simuLigne('Travaux et frais divers', eur0((+v.travaux || 0) + (+v.fraisDivers || 0)))}
       ${simuLigne('Coût total du projet', eur0(r.coutProjet))}
-      ${simuLigne('Montant à emprunter', eur0(r.aEmprunter), r.aEmprunter ? 'text-ambre' : 'text-menthe')}
+      ${simuLigne('Apport (vente + épargne)', '− ' + eur0(r.apport))}
+      ${v.ptz ? simuLigne('Prêt à taux zéro', '− ' + eur0(r.ptzMontant), r.ptzMontant ? 'text-menthe' : 'text-slate-400', p && p.manuel ? 'Montant saisi à la main' : (p && p.eligible ? 'Tranche T' + p.tranche + ', quotité ' + p.quotite + ' %' : 'Conditions non remplies')) : ''}
+      ${v.relais ? simuLigne('Prêt relais', '− ' + eur0(r.relaisMontant), r.relaisMontant ? 'text-menthe' : 'text-slate-400', 'Plafond ' + eur0(r.relaisPlafond)) : ''}
+      ${simuLigne('Prêt principal à emprunter', eur0(r.aEmprunter), r.aEmprunter ? 'text-ambre' : 'text-menthe')}
       ${r.reliquat ? simuLigne('Trésorerie restante après achat', eur0(r.reliquat), 'text-menthe', 'Aucun emprunt nécessaire') : ''}
-      ${simuLigne('Mensualité du nouveau prêt', eur(r.mensu), '', 'Assurance ' + eur(r.assur))}
+      ${simuLigne('Mensualité du prêt principal', eur(r.mensu), '', 'Assurance ' + eur(r.assur))}
       ${simuLigne('Mensualité assurance comprise', eur(r.nouvelle))}
       ${simuLigne('Coût des intérêts', eur0(r.coutCredit))}
     </div>
+    ${v.ptz ? simuConditions('Prêt à taux zéro : conditions', p.cond,
+        p.eligible || p.manuel ? 'Remboursement : ' + p.duree.total + ' ans dont ' + p.duree.differe + ' ans de différé, sans intérêts. Base retenue ' + eur0(p.base) + ' (plafond de l’opération ' + eur0(p.plafondOp) + '). Barèmes à vérifier auprès de votre banque ou de l’ANIL.'
+                           : 'Tant qu’une condition est ✗, le PTZ vaut 0 €. Tu peux saisir le montant accordé par la banque pour le forcer.') : ''}
+    ${v.relais ? `
+      ${simuConditions('Prêt relais : conditions', r.conditionsRelais, 'Les intérêts du relais ne comptent plus dans le taux d’endettement (décision du HCSF de décembre 2023).')}
+      <div class="glass rounded-2xl p-5">
+        <h3 class="font-bold text-white mb-2">Coût et déroulé du relais</h3>
+        ${simuLigne('Intérêts par mois', eur(r.interetsMois), '', v.relaisFranchise === 'totale' ? 'Franchise totale : intérêts payés à la vente' : 'Franchise partielle')}
+        ${simuLigne('Assurance par mois', eur(r.assurRelais))}
+        ${simuLigne('Coût sur ' + v.relaisDuree + ' mois', eur0(r.coutRelais), 'text-ambre')}
+        ${simuLigne('Reste du mois pendant le relais', eur0(r.resteRelais), r.resteRelais >= 0 ? 'text-menthe' : 'text-corail', 'Anciens crédits + nouveau prêt + intérêts du relais')}
+        ${simuLigne('À la revente : excédent', eur0(r.excedent), r.excedent >= 0 ? 'text-menthe' : 'text-corail', 'Produit net − capital du relais' + (v.relaisFranchise === 'totale' ? ' − intérêts' : ''))}
+        ${r.excedent > 0 && r.aEmprunter ? simuLigne('Prêt principal après remboursement partiel', eur0(r.aEmprunterApres), '', 'Mensualité ramenée à ' + eur(r.nouvelleApres)) : ''}
+      </div>` : ''}
     <div class="glass rounded-2xl p-5">
       <h3 class="font-bold text-white mb-2">Votre budget après projet</h3>
       ${simuLigne('Revenus mensuels', eur0(r.revenus))}
@@ -1566,20 +1731,36 @@ function simuMaj(persister){
 }
 function simuSet(c, val, persister){
   const v = simu();
-  if (c === 'mois') v.mois = val || v.mois;
-  else v[c] = val === '' ? (c === 'revenus' ? '' : 0) : (parseFloat(String(val).replace(',', '.')) || 0);
-  if (c === 'mois') { renderSimu(); return; }
+  if (c === 'mois'){ v.mois = val || v.mois; renderSimu(); return; }
+  if (c === 'acqMois'){ v.acqMois = val; simuMaj(persister); return; }
+  if (SIMU_BLANCS.includes(c)) v[c] = String(val).trim() === '' ? '' : (parseFloat(String(val).replace(',', '.')) || 0);
+  else v[c] = val === '' ? 0 : (parseFloat(String(val).replace(',', '.')) || 0);
   simuMaj(persister);
 }
+function simuTxt(c, val){ simu()[c] = val; renderSimu(); S.majLe = Date.now(); sauver(); }
+function simuBool(c, on){ simu()[c] = !!on; renderSimu(); S.majLe = Date.now(); sauver(); }
 function simuRemb(id, on){ simu().rembourse[id] = !!on; simuMaj(true); }
 function simuEp(id, val){ simu().epargne[id] = parseFloat(String(val).replace(',', '.')) || 0; simuMaj(false); }
-function simuChamp(c, lib, aide){
+function simuChamp(c, lib, aide, ph){
   const v = simu();
   return `<div><label class="block text-xs text-slate-400 mb-1">${lib}</label>
-    <input type="number" inputmode="decimal" step="any" value="${v[c] === 0 ? '' : v[c]}" placeholder="0"
+    <input type="number" inputmode="decimal" step="any" value="${v[c] === 0 ? '' : v[c]}" placeholder="${ph || '0'}"
       oninput="simuSet('${c}',this.value,false)" onchange="simuSet('${c}',this.value,true)"
       class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
     ${aide ? `<p class="text-[10px] text-slate-500 mt-1">${aide}</p>` : ''}</div>`;
+}
+function simuSelect(c, lib, options){
+  const v = simu();
+  return `<div><label class="block text-xs text-slate-400 mb-1">${lib}</label>
+    <select onchange="simuTxt('${c}',this.value)" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+      ${options.map(([val, nom]) => `<option value="${val}" ${String(v[c]) === String(val) ? 'selected' : ''}>${nom}</option>`).join('')}
+    </select></div>`;
+}
+function simuCoche(c, lib, aide){
+  const v = simu();
+  return `<label class="flex items-start gap-3 p-3 rounded-xl glass-soft">
+    <input type="checkbox" class="accent-menthe w-5 h-5 shrink-0 mt-0.5" ${v[c] ? 'checked' : ''} onchange="simuBool('${c}',this.checked)">
+    <span class="min-w-0"><span class="block text-sm font-semibold text-white">${lib}</span>${aide ? `<span class="block text-[11px] text-slate-400">${aide}</span>` : ''}</span></label>`;
 }
 function renderSimu(){
   const v = simu(), k = v.mois;
@@ -1613,6 +1794,21 @@ function renderSimu(){
             </label>`).join('') : '<p class="text-xs text-slate-400">Aucun crédit en cours à cette date.</p>'}
         </div>
         <div class="glass rounded-2xl p-5 space-y-3">
+          <h3 class="font-bold text-white">Fiscalité de la vente</h3>
+          ${simuCoche('rp','Résidence principale','Plus-value exonérée d’impôt : rien à renseigner')}
+          ${v.rp ? '' : `
+            <div class="grid grid-cols-2 gap-3">
+              ${simuChamp('acqPrix','Prix d’acquisition (€)')}
+              <div><label class="block text-xs text-slate-400 mb-1">Mois d’acquisition</label>
+                <input type="month" value="${v.acqMois || ''}" oninput="simuSet('acqMois',this.value,false)" onchange="simuSet('acqMois',this.value,true)"
+                  class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm"></div>
+              ${simuChamp('acqFraisReel','Frais d’acquisition réels (€)','Vide = forfait 7,5 %','forfait')}
+              ${simuChamp('acqTravauxReel','Travaux réels (€)','Vide = forfait 15 % si plus de 5 ans','forfait')}
+            </div>
+            ${simuCoche('remploi','1ʳᵉ cession d’un logement autre que la résidence principale','Exonération si vous n’étiez pas propriétaire de votre résidence principale depuis 4 ans et que vous la rachetez sous 24 mois')}
+            ${v.remploi ? simuChamp('remploiMontant','Montant remployé dans la résidence principale (€)','Vide = prix du nouveau bien','prix du bien') : ''}`}
+        </div>
+        <div class="glass rounded-2xl p-5 space-y-3">
           <h3 class="font-bold text-white">Épargne mobilisée</h3>
           ${livrets.length ? livrets.map(x => `
             <div class="flex items-center gap-3">
@@ -1635,9 +1831,42 @@ function renderSimu(){
             ${simuChamp('assurPct','Assurance (% par an)')}
             ${simuChamp('endettementMax','Endettement maximum (%)','Repère bancaire : 35 %')}
           </div>
-          ${simuChamp('revenus','Revenus mensuels du foyer (€)','Laisse vide pour reprendre les revenus du mois choisi')}
+          ${simuChamp('revenus','Revenus mensuels du foyer (€)','Laisse vide pour reprendre les revenus du mois choisi','revenus du mois')}
         </div>
-        <p class="text-[11px] text-slate-500 px-1">Simulation indicative, hors fiscalité (plus-value, prêt relais, PTZ). Rien n’est modifié dans ton budget.</p>
+        <div class="glass rounded-2xl p-5 space-y-3">
+          <h3 class="font-bold text-white">Prêt à taux zéro (PTZ)</h3>
+          ${simuCoche('ptz','Étudier un PTZ','Les conditions s’affichent à côté du résultat')}
+          ${!v.ptz ? '' : `
+            ${simuSelect('ptzPrimo','Êtes-vous primo-accédants ?',[['oui','Oui : pas propriétaires depuis 2 ans'],['non','Non : propriétaires ou l’ayant été'],['exception','Exception : invalidité ou logement sinistré']])}
+            ${simuCoche('ptzRp','Le bien sera votre résidence principale')}
+            <div class="grid grid-cols-2 gap-3">
+              ${simuSelect('ptzType','Type de bien',[['collectif','Neuf collectif (appartement)'],['maison','Maison individuelle neuve'],['ancien','Ancien avec travaux']])}
+              ${simuSelect('ptzZone','Zone du bien',Object.entries(PTZ_ZONES).map(([c,z]) => [c, 'Zone ' + z.nom]))}
+              ${simuSelect('ptzPers','Personnes dans le foyer',[1,2,3,4,5,6,7,8].map(n => [n, n + (n === 8 ? ' ou plus' : '')]))}
+              ${simuChamp('ptzRfr','Revenu fiscal de référence N-2 du foyer (€)','Sur l’avis d’imposition','RFR')}
+            </div>
+            ${v.ptzType === 'ancien' ? simuCoche('ptzDpe','DPE classe D ou mieux après travaux') : ''}
+            <p class="text-[11px] text-slate-400 pt-1">Pour corriger ce que la banque vous accorde vraiment :</p>
+            <div class="grid grid-cols-3 gap-3">
+              ${simuSelect('ptzTranche','Tranche',[['auto','Auto'],[1,'T1'],[2,'T2'],[3,'T3'],[4,'T4']])}
+              ${simuChamp('ptzQuotite','Quotité (%)','','auto')}
+              ${simuChamp('ptzManuel','Montant PTZ (€)','','auto')}
+            </div>`}
+        </div>
+        <div class="glass rounded-2xl p-5 space-y-3">
+          <h3 class="font-bold text-white">Prêt relais</h3>
+          ${simuCoche('relais','Acheter avant d’avoir vendu (prêt relais)','Le relais avance une partie du prix de votre bien, remboursée à la vente')}
+          ${!v.relais ? '' : `
+            ${simuCoche('relaisEnVente','Mon bien est déjà en vente ou sous promesse')}
+            <div class="grid grid-cols-2 gap-3">
+              ${simuChamp('relaisQuot','Quotité de la valeur du bien (%)','Souvent 70 %, de 50 à 80 %')}
+              ${simuChamp('relaisTaux','Taux du relais (%)')}
+              ${simuChamp('relaisAssur','Assurance du relais (% par an)')}
+              ${simuChamp('relaisDuree','Durée avant la vente (mois)','12 mois, renouvelable une fois : 24 maximum')}
+            </div>
+            ${simuSelect('relaisFranchise','Paiement des intérêts',[['partielle','Chaque mois (franchise partielle)'],['totale','À la vente (franchise totale, 12 mois max)']])}`}
+        </div>
+        <p class="text-[11px] text-slate-500 px-1">Simulation indicative, à confirmer avec votre notaire et votre banque (fiscalité, barèmes du PTZ et conditions du relais évoluent). Rien n’est modifié dans votre budget.</p>
       </div>
     </div>`;
 }
@@ -1921,7 +2150,7 @@ function ouvrirEmprunt(id){
       </div>
       <div class="glass-soft rounded-xl p-3 space-y-3">
         <p class="text-[11px] text-slate-300 font-semibold">Calculer l’échéancier automatiquement</p>
-        <p class="text-[11px] text-slate-400">Renseigne le capital et le taux ci-dessus, la durée et le mois de la 1re échéance : la mensualité, la fin du prêt et le point de départ se remplissent seuls.</p>
+        <p class="text-[11px] text-slate-400">Renseigne le capital et le taux ci-dessus, la durée et le mois de la 1re échéance : la mensualité, la fin du prêt et le point de départ se remplissent seuls. Tous les champs restent modifiables à la main si ta banque indique autre chose (le dernier prélèvement s’ajuste automatiquement).</p>
         <div class="grid grid-cols-2 gap-3">
           ${champForm('e-duree','Durée (mois)', '', 'number')}
           ${champForm('e-debut','Mois de la 1re échéance', '', 'month')}
@@ -2467,7 +2696,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-f';
+const APP_VERSION = '2026-12-05-g';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

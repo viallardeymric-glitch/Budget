@@ -69,27 +69,28 @@
   }
   .glass-soft{ background: rgba(61,57,41,.04); border:1px solid rgba(61,57,41,.09); }
   /* ===== Thème crème (palette proche de Claude) : adapte les classes pensées pour fond sombre ===== */
-  body{ color:#3D3929; }
-  .text-white, .text-slate-100{ color:#141413; }
-  .text-slate-200{ color:#262521; }
-  .text-slate-300{ color:#3D3929; }
-  .text-slate-400{ color:#6b6a63; }
-  .text-slate-500{ color:#83827D; }
-  .text-slate-600{ color:#9a9890; }
-  .hover\:text-white:hover, .hover\:text-slate-200:hover{ color:#141413; }
-  .text-menthe, .hover\:text-menthe:hover{ color:#2A7F5A; }
-  .text-corail, .hover\:text-corail:hover{ color:#C2453C; }
-  .text-azur{ color:#33699A; }
-  .text-ambre{ color:#A8710F; }
-  .border-white\/5{ border-color: rgba(61,57,41,.07); }
-  .border-white\/10, .hover\:border-white\/10:hover{ border-color: rgba(61,57,41,.14); }
-  .border-white\/15{ border-color: rgba(61,57,41,.20); }
-  .bg-white\/5{ background-color: rgba(61,57,41,.05); }
-  .hover\:bg-white\/10:hover{ background-color: rgba(61,57,41,.09); }
-  .bg-nuit-900\/85{ background-color: rgba(245,244,237,.90); }
-  .bg-black\/70{ background-color: rgba(20,20,19,.45); }
-  .text-nuit-900{ color:#FFFFFF; }
-  .hover\:bg-emerald-300:hover{ background-color:#25794F; }
+  body{ color:#3D3929 !important; }
+  .text-white, .text-slate-100{ color:#141413 !important; }
+  .text-slate-200{ color:#262521 !important; }
+  .text-slate-300{ color:#3D3929 !important; }
+  .text-slate-400{ color:#6b6a63 !important; }
+  .text-slate-500{ color:#83827D !important; }
+  .text-slate-600{ color:#9a9890 !important; }
+  .hover\:text-white:hover, .hover\:text-slate-200:hover{ color:#141413 !important; }
+  .text-pink-400{ color:#C0467F !important; }
+  .text-menthe, .hover\:text-menthe:hover{ color:#2A7F5A !important; }
+  .text-corail, .hover\:text-corail:hover{ color:#C2453C !important; }
+  .text-azur{ color:#33699A !important; }
+  .text-ambre{ color:#A8710F !important; }
+  .border-white\/5{ border-color: rgba(61,57,41,.07) !important; }
+  .border-white\/10, .hover\:border-white\/10:hover{ border-color: rgba(61,57,41,.14) !important; }
+  .border-white\/15{ border-color: rgba(61,57,41,.20) !important; }
+  .bg-white\/5{ background-color: rgba(61,57,41,.05) !important; }
+  .hover\:bg-white\/10:hover{ background-color: rgba(61,57,41,.09) !important; }
+  .bg-nuit-900\/85{ background-color: rgba(245,244,237,.90) !important; }
+  .bg-black\/70{ background-color: rgba(20,20,19,.45) !important; }
+  .text-nuit-900{ color:#FFFFFF !important; }
+  .hover\:bg-emerald-300:hover{ background-color:#25794F !important; }
   input, select, textarea{ color:#141413; }
   input::placeholder, textarea::placeholder{ color:#a3a198; }
   .num{ font-variant-numeric: tabular-nums; }
@@ -108,7 +109,7 @@
   }
   .cell-input:hover{ border-color: rgba(61,57,41,.22); background: rgba(61,57,41,.04); }
   .cell-input:focus{ border-color:#C96442; background: rgba(201,100,66,.06); }
-  .tab-on{ background: rgba(201,100,66,.12); color:#A8472B; border-color: rgba(201,100,66,.45) !important; }
+  .tab-on{ background: rgba(201,100,66,.12) !important; color:#A8472B !important; border-color: rgba(201,100,66,.45) !important; }
   .fade-in{ animation: fade .28s ease both; }
   @keyframes fade{ from{opacity:0; transform: translateY(6px);} to{opacity:1; transform:none;} }
   .bar{ height:7px; border-radius:99px; background: rgba(61,57,41,.10); overflow:hidden; }
@@ -531,6 +532,16 @@ function soldeLivret(lv, k){
   if (lv.taux > 0) s += (+lv.soldeBase || 0) * (lv.taux / 100) * (n / 12);   // intérêts simples indicatifs
   return r2(s);
 }
+const SECTIONS_DEFAUT = [
+  { id:'couple',   nom:'Nous / Couple', icone:'fa-user-group',     couleur:'#3E7CB1' },
+  { id:'luna',     nom:'Enfants',       icone:'fa-child-reaching', couleur:'#D0679A' },
+  { id:'loisirs',  nom:'Loisirs',       icone:'fa-masks-theater',  couleur:'#7C5CBF' },
+  { id:'vacances', nom:'Vacances',      icone:'fa-umbrella-beach', couleur:'#C98A1B' }
+];
+const ICONES_SECTION = { 'fa-piggy-bank':'Tirelire', 'fa-gift':'Cadeaux', 'fa-umbrella-beach':'Vacances', 'fa-masks-theater':'Loisirs',
+  'fa-car':'Voiture', 'fa-house':'Maison', 'fa-graduation-cap':'Études', 'fa-heart-pulse':'Santé', 'fa-user-group':'Couple', 'fa-child-reaching':'Enfants', 'fa-chart-line':'Placements' };
+const COULEURS_SECTION = ['#3E7CB1','#D0679A','#7C5CBF','#C98A1B','#2F8F65','#D4574E','#C96442'];
+function sections(){ if (!S.sections) S.sections = JSON.parse(JSON.stringify(SECTIONS_DEFAUT)); return S.sections; }
 const totalSection = (sec, k) => r2(S.livrets.filter(l => l.section === sec).reduce((s,l) => s + soldeLivret(l,k), 0));
 const totalEpargne = k => r2(S.livrets.reduce((s,l) => s + soldeLivret(l,k), 0));
 
@@ -734,14 +745,10 @@ function renderDashboard(){
           </div>
           <div class="text-3xl font-bold num text-menthe mb-4">${eur(totalEpargne(k))}</div>
           <div class="grid grid-cols-2 gap-3">
-            <div class="glass-soft rounded-xl p-3">
-              <div class="text-[11px] text-slate-400">Nous / Couple</div>
-              <div class="font-bold num text-slate-100">${eur(totalSection('couple',k))}</div>
-            </div>
-            <div class="glass-soft rounded-xl p-3">
-              <div class="text-[11px] text-slate-400">Enfants</div>
-              <div class="font-bold num text-slate-100">${eur(totalSection('luna',k))}</div>
-            </div>
+            ${sections().map(sc => `<div class="glass-soft rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">${sc.nom}</div>
+              <div class="font-bold num text-slate-100">${eur(totalSection(sc.id,k))}</div>
+            </div>`).join('')}
           </div>
           <div class="text-[11px] text-slate-500 mt-3">
             Virements automatiques : ${eur(r2(S.livrets.reduce((s,l) => s + (+l.virementAuto||0), 0)))} / mois
@@ -790,7 +797,12 @@ function ligneHTML(k, type, l){
              class="bg-transparent w-full text-sm text-slate-200 border-b border-transparent hover:border-white/10 focus:border-menthe py-1">
       ${l.note ? `<div class="text-[10px] text-slate-500 mt-0.5">${l.note}</div>` : ''}
       ${emp.length ? `<div class="text-[10px] text-ambre mt-0.5"><i class="fa-solid fa-link mr-1"></i>${soldee ? 'Emprunt soldé' : 'Calculé sur l’échéancier'}</div>` : ''}
-      ${l.livretId ? `<div class="text-[10px] text-pink-400 mt-0.5"><i class="fa-solid fa-arrow-right-arrow-left mr-1"></i>Alimente ${(S.livrets.find(x=>x.id===l.livretId)||{}).nom||''}</div>` : ''}
+      ${l.categorie === 'epargne' ? `<div class="flex items-center gap-1 mt-1 text-[10px] text-pink-400"><i class="fa-solid fa-arrow-right-arrow-left"></i>
+        <select onchange="lierLigne('${l.id}',this.value)" class="bg-transparent border border-white/10 rounded-lg px-1.5 py-0.5 text-[11px] text-pink-400 max-w-[11rem]">
+          <option value="">Compte : aucun</option>
+          ${S.livrets.map(x => `<option value="${x.id}" ${x.id === l.livretId ? 'selected' : ''}>${x.nom}${x.banque ? ' · ' + x.banque : ''}</option>`).join('')}
+          <option value="__nouveau">+ Nouveau compte…</option>
+        </select></div>` : (l.livretId ? `<div class="text-[10px] text-pink-400 mt-0.5"><i class="fa-solid fa-arrow-right-arrow-left mr-1"></i>Alimente ${(S.livrets.find(x=>x.id===l.livretId)||{}).nom||''}</div>` : '')}
       ${type === 'revenu' ? `<button onclick="basculerRecurrent('${l.id}')" title="Reconduire ou non sur les mois suivants"
           class="mt-1 text-[10px] px-2 py-0.5 rounded-full ${l.recurrent !== false ? 'bg-menthe/15 text-menthe' : 'bg-white/5 text-slate-400'}">
           <i class="fa-solid ${l.recurrent !== false ? 'fa-rotate' : 'fa-1'} mr-1"></i>${l.recurrent !== false ? 'Chaque mois' : 'Ce mois seulement'}</button>` : ''}
@@ -1018,12 +1030,14 @@ function voirEcheancier(id){
 /* ==========================================================================================
    13. RENDU — ÉPARGNE & LIVRETS
    ========================================================================================== */
-function blocLivrets(sec, titre, icone, couleur, k){
+function blocLivrets(sc, k){
+  const sec = sc.id, titre = sc.nom, icone = sc.icone, couleur = sc.couleur;
   const liste = S.livrets.filter(l => l.section === sec);
   return `<div class="glass rounded-2xl p-5">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-white"><i class="fa-solid ${icone} mr-2" style="color:${couleur}"></i>${titre}</h3>
-      <span class="num font-bold" style="color:${couleur}">${eur(totalSection(sec,k))}</span>
+      <h3 class="font-bold text-white min-w-0 truncate"><i class="fa-solid ${icone} mr-2" style="color:${couleur}"></i>${titre}
+        <button onclick="ouvrirSection('${sec}')" title="Modifier la section" class="ml-1 text-slate-400 hover:text-slate-200"><i class="fa-solid fa-pen text-[10px]"></i></button></h3>
+      <span class="num font-bold shrink-0" style="color:${couleur}">${eur(totalSection(sec,k))}</span>
     </div>
     <div class="space-y-2">
       ${liste.map(l => {
@@ -1031,9 +1045,9 @@ function blocLivrets(sec, titre, icone, couleur, k){
         return `<div class="glass-soft rounded-xl p-3">
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <div class="font-semibold text-sm text-slate-100 truncate">${l.nom}</div>
+              <div class="font-semibold text-sm text-slate-100 truncate">${l.nom}${l.banque ? ` <span class="text-[11px] font-normal text-slate-500">· ${l.banque}</span>` : ''}</div>
               <div class="text-[11px] text-slate-500">
-                ${l.virementAuto > 0 ? `<i class="fa-solid fa-rotate mr-1 text-pink-400"></i>${eur(l.virementAuto)} / mois` : 'Pas de virement automatique'}
+                ${l.virementAuto > 0 ? `<i class="fa-solid fa-rotate mr-1 text-pink-400"></i>${eur(l.virementAuto)} / mois${virementBudget(l.id, k) ? '' : ' · hors budget'}` : 'Pas de virement automatique'}
                 ${l.taux > 0 ? ` · ${l.taux} %` : ''}
               </div>
             </div>
@@ -1076,9 +1090,11 @@ function renderEpargne(){
       </div>
 
       <div class="grid lg:grid-cols-2 gap-4">
-        ${blocLivrets('couple','Nous / Couple','fa-user-group','#3E7CB1',k)}
-        ${blocLivrets('luna','Enfants','fa-child-reaching','#D0679A',k)}
+        ${sections().map(sc => blocLivrets(sc, k)).join('')}
       </div>
+      <button onclick="ouvrirSection(null)" class="w-full py-3 rounded-2xl glass-soft text-sm text-slate-400 hover:text-menthe">
+        <i class="fa-solid fa-plus mr-1.5"></i>Nouvelle section d’épargne (cadeaux, voiture…)
+      </button>
 
       <div class="glass rounded-2xl p-5">
         <h3 class="font-bold text-white mb-3">Mouvements ponctuels de ${libMois(k).toLowerCase()}</h3>
@@ -1535,6 +1551,14 @@ function ouvrirAjout(cat){
         <label class="block text-xs text-slate-400 mb-1">Montant mensuel</label>
         <input id="f-mt" type="number" step="0.01" value="0" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
       </div>
+      ${cat === 'epargne' ? `<div>
+        <label class="block text-xs text-slate-400 mb-1">Compte alimenté</label>
+        <select id="f-livret" onchange="if(this.value==='__nouveau'){ this.value=''; ouvrirLivret(null, sections()[0].id); }" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+          <option value="">— Aucun (virement libre)</option>
+          ${sections().map(sc => { const ls = S.livrets.filter(x => x.section === sc.id); return ls.length ? `<optgroup label="${sc.nom}">${ls.map(x => `<option value="${x.id}">${x.nom}${x.banque ? ' · ' + x.banque : ''}</option>`).join('')}</optgroup>` : ''; }).join('')}
+          <option value="__nouveau">+ Nouveau compte d’épargne…</option>
+        </select>
+      </div>` : ''}
       <label class="flex items-center gap-2 text-xs text-slate-400">
         <input type="checkbox" id="f-futur" class="accent-menthe w-4 h-4"> Reporter sur les mois suivants déjà créés
       </label>
@@ -1547,7 +1571,8 @@ function validerAjout(cat){
   const mt = r2(document.getElementById('f-mt').value);
   const futur = document.getElementById('f-futur').checked;
   if (!lib){ toast('Indiquez un libellé'); return; }
-  insererLigne(cat, lib, mt, futur); fermerModal();
+  const lv = document.getElementById('f-livret') ? document.getElementById('f-livret').value : '';
+  insererLigne(cat, lib, mt, futur, lv || null); fermerModal();
 }
 function ajoutRapide(){
   const cat = document.getElementById('qa-type').value;
@@ -1557,14 +1582,15 @@ function ajoutRapide(){
   if (!lib){ toast('Indiquez un libellé'); return; }
   insererLigne(cat, lib, mt, futur);
 }
-function insererLigne(cat, lib, mt, futur){
+function insererLigne(cat, lib, mt, futur, livretId){
   const k = cle(VUE.annee, VUE.mois);
   const cibles = futur ? Object.keys(S.mois).filter(c => c >= k) : [k];
   cibles.forEach(c => {
     const m = assurerMois(c);
     if (cat === 'revenu') m.revenus.push({ id:uid(), libelle:lib, montant:mt, recurrent:true });
-    else m.charges.push({ id:uid(), libelle:lib, categorie:cat, montant:mt, livretId:null, empruntIds:null, partFixe:0 });
+    else m.charges.push({ id:uid(), libelle:lib, categorie:cat, montant:mt, livretId:livretId || null, empruntIds:null, partFixe:0 });
   });
+  if (livretId){ const lv = S.livrets.find(x => x.id === livretId); if (lv) lv.virementAuto = mt; }
   sauver(); toast(futur ? 'Ligne ajoutée sur ' + cibles.length + ' mois' : 'Ligne ajoutée');
 }
 
@@ -1578,10 +1604,14 @@ function ouvrirLivret(id, sectionDefaut){
         <input id="l-nom" value="${l ? l.nom.replace(/"/g,'&quot;') : ''}" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
       </div>
       <div>
+        <label class="block text-xs text-slate-400 mb-1">Établissement / compte (facultatif)</label>
+        <input id="l-banque" list="l-banques" placeholder="Revolut, Boursorama, Livret A…" value="${l && l.banque ? l.banque.replace(/"/g,'&quot;') : ''}" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+        <datalist id="l-banques"><option value="Revolut"><option value="Boursorama"><option value="Livret A"><option value="LDDS"><option value="Crédit Agricole"><option value="Caisse d’Épargne"><option value="Trade Republic"></datalist>
+      </div>
+      <div>
         <label class="block text-xs text-slate-400 mb-1">Section</label>
         <select id="l-sec" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
-          <option value="couple" ${(l ? l.section : sectionDefaut) === 'couple' ? 'selected' : ''}>Nous / Couple</option>
-          <option value="luna" ${(l ? l.section : sectionDefaut) === 'luna' ? 'selected' : ''}>Enfants</option>
+          ${sections().map(sc => `<option value="${sc.id}" ${(l ? l.section : sectionDefaut) === sc.id ? 'selected' : ''}>${sc.nom}</option>`).join('')}
         </select>
       </div>
       <div class="grid grid-cols-2 gap-3">
@@ -1598,6 +1628,11 @@ function ouvrirLivret(id, sectionDefaut){
         <label class="block text-xs text-slate-400 mb-1">Taux annuel (%) — facultatif</label>
         <input id="l-taux" type="number" step="0.01" value="${l ? l.taux : 0}" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
       </div>
+      ${id && virementBudget(id, cle(VUE.annee, VUE.mois)) ? `<p class="text-[11px] text-slate-500"><i class="fa-solid fa-link mr-1 text-menthe"></i>Le virement est déjà dans le budget (Saisie du mois → Virements épargne) : modifier le montant ici met à jour les mois suivants.</p>` : `
+      <label class="flex items-start gap-2 text-xs text-slate-400">
+        <input type="checkbox" id="l-budget" class="accent-menthe w-4 h-4 mt-0.5" ${id ? '' : 'checked'}>
+        <span>Alimenter ce compte chaque mois depuis le budget<br><span class="text-[11px] text-slate-500">Ajoute une ligne « Virement → … » dans les Virements épargne, du mois affiché jusqu’aux mois suivants.</span></span>
+      </label>`}
       <button onclick="validerLivret('${id || ''}')" class="w-full py-3 rounded-xl bg-menthe text-nuit-900 font-bold">Enregistrer</button>
     </div>`);
 }
@@ -1606,19 +1641,94 @@ function validerLivret(id){
   if (!nom){ toast('Indiquez un nom'); return; }
   const data = {
     nom, section: document.getElementById('l-sec').value,
+    banque: (document.getElementById('l-banque').value || '').trim(),
     soldeBase: r2(document.getElementById('l-solde').value),
     virementAuto: r2(document.getElementById('l-vir').value),
     taux: parseFloat(document.getElementById('l-taux').value) || 0
   };
+  const veutLigne = !!(document.getElementById('l-budget') && document.getElementById('l-budget').checked);
+  let cible = id;
   if (id){
     const l = S.livrets.find(x => x.id === id);
     Object.assign(l, data);
     propagerVirement(id, data.virementAuto);
   } else {
-    S.livrets.push({ id:uid(), ...data });
+    cible = uid();
+    S.livrets.push({ id:cible, ...data });
   }
+  if (veutLigne && data.virementAuto > 0) creerLigneVirement(cible);
   fermerModal(); sauver(); toast('Support enregistré');
 }
+/* Ligne « Virement → compte » du budget, du mois affiché jusqu'aux mois suivants déjà créés */
+function virementBudget(livretId, k){
+  const m = S.mois[k];
+  return !!(m && m.charges.some(l => l.livretId === livretId));
+}
+function creerLigneVirement(livretId){
+  const lv = S.livrets.find(x => x.id === livretId); if (!lv) return;
+  const k = cle(VUE.annee, VUE.mois);
+  assurerMois(k);
+  Object.keys(S.mois).filter(c => c >= k).forEach(c => {
+    const m = S.mois[c];
+    if (m.charges.some(l => l.livretId === livretId)) return;
+    m.charges.push({ id:uid(), libelle:'Virement → ' + lv.nom, categorie:'epargne', montant:r2(lv.virementAuto),
+                     livretId, empruntIds:null, partFixe:0 });
+  });
+}
+function lierLigne(ligneId, livretId){
+  const m = moisCourant();
+  const l = m.charges.find(x => x.id === ligneId); if (!l) return;
+  if (livretId === '__nouveau'){ ouvrirLivret(null, sections()[0].id); return; }
+  const k = cle(VUE.annee, VUE.mois), libelle = l.libelle;
+  l.livretId = livretId || null;
+  if (livretId){
+    const lv = S.livrets.find(x => x.id === livretId);
+    if (lv){
+      lv.virementAuto = r2(l.montant);
+      // les mois suivants déjà créés : même ligne rattachée au même compte
+      Object.keys(S.mois).filter(c => c > k).forEach(c => {
+        S.mois[c].charges.filter(x => x.categorie === 'epargne' && !x.livretId && x.libelle === libelle)
+                         .forEach(x => { x.livretId = livretId; x.montant = r2(l.montant); });
+      });
+    }
+  }
+  sauver(); toast(livretId ? 'Virement rattaché au compte' : 'Virement détaché');
+}
+
+/* --- Sections d'épargne --- */
+function ouvrirSection(id){
+  const sc = id ? sections().find(x => x.id === id) : null;
+  ouvrirModal(sc ? 'Modifier la section' : 'Nouvelle section d’épargne', `
+    <div class="space-y-3">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Nom de la section</label>
+        <input id="sc-nom" placeholder="Cadeaux, Voiture, Projet…" value="${sc ? sc.nom.replace(/"/g,'&quot;') : ''}" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Icône</label>
+        <select id="sc-ico" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+          ${Object.entries(ICONES_SECTION).map(([c,n]) => `<option value="${c}" ${(sc ? sc.icone : 'fa-piggy-bank') === c ? 'selected' : ''}>${n}</option>`).join('')}
+        </select>
+      </div>
+      <button onclick="validerSection('${id || ''}')" class="w-full py-3 rounded-xl bg-menthe text-nuit-900 font-bold">Enregistrer</button>
+      ${sc ? `<button onclick="supprimerSection('${id}')" class="w-full py-2.5 rounded-xl glass-soft text-sm text-corail">Supprimer cette section</button>` : ''}
+    </div>`);
+  setTimeout(() => document.getElementById('sc-nom').focus(), 60);
+}
+function validerSection(id){
+  const nom = (document.getElementById('sc-nom').value || '').trim();
+  if (!nom){ toast('Indiquez un nom'); return; }
+  const icone = document.getElementById('sc-ico').value;
+  if (id){ Object.assign(sections().find(x => x.id === id), { nom, icone }); }
+  else sections().push({ id:'s' + uid(), nom, icone, couleur:COULEURS_SECTION[sections().length % COULEURS_SECTION.length] });
+  fermerModal(); sauver(); toast('Section enregistrée');
+}
+function supprimerSection(id){
+  if (S.livrets.some(l => l.section === id)){ toast('Déplacez d’abord les comptes de cette section'); return; }
+  S.sections = sections().filter(x => x.id !== id);
+  fermerModal(); sauver(); toast('Section supprimée');
+}
+
 function supprimerLivret(id){
   const l = S.livrets.find(x => x.id === id);
   if (!confirm('Supprimer « ' + l.nom + ' » et ses mouvements ?')) return;

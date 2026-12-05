@@ -1917,17 +1917,15 @@ function simuTuiles(){
 }
 function simuWidgets(){
   const n = simusSauvees().length;
-  return `<div class="glass rounded-[28px] p-4 space-y-3">
-    <div class="flex items-center gap-3">
-      <span class="h-9 w-9 rounded-full bg-menthe/15 border border-menthe/30 grid place-items-center text-menthe shrink-0"><i class="fa-solid fa-house-circle-check"></i></span>
-      <h3 class="font-bold text-white flex-1 truncate">Simulations</h3>
+  return `<div class="space-y-3">
+    <div class="flex items-center justify-end gap-1">
       <button onclick="simuRecherche()" class="h-9 w-9 rounded-full grid place-items-center text-slate-300 hover:bg-white/10" aria-label="Rechercher"><i class="fa-solid fa-magnifying-glass"></i></button>
       <button onclick="simuActualiser()" class="h-9 w-9 rounded-full grid place-items-center text-slate-300 hover:bg-white/10" aria-label="Actualiser"><i class="fa-solid fa-rotate-right"></i></button>
     </div>
     ${SIMU_RECH !== null ? `<input id="simu-rech" type="text" value="${SIMU_RECH.replace(/"/g,'&quot;')}" placeholder="Rechercher une simulation" oninput="simuFiltrer(this.value)"
       class="w-full bg-nuit-700 border border-white/10 rounded-2xl px-4 py-2.5 text-sm">` : ''}
     <div id="simu-grille" class="grid grid-cols-2 gap-3">${simuTuiles()}</div>
-    <p class="text-[10px] text-slate-500">${n ? 'Touche une carte pour ouvrir le détail. Les chiffres se recalculent avec tes données actuelles.' : 'Crée une simulation, règle-la puis enregistre-la : elle apparaît ici.'}</p>
+    <p class="text-[10px] text-slate-500 px-1">${n ? 'Touche une carte pour ouvrir le détail. Les chiffres se recalculent avec tes données actuelles.' : 'Crée une simulation, règle-la puis enregistre-la : elle apparaît ici.'}</p>
   </div>`;
 }
 function simuEntete(){
@@ -2916,7 +2914,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-q';
+const APP_VERSION = '2026-12-05-r';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

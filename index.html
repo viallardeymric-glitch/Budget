@@ -139,6 +139,34 @@
   /* Masque les flèches des input number pour une saisie plus propre */
   input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
   input[type=number]{ -moz-appearance:textfield; }
+
+  /* ---------- Adaptation écrans : iPhone 17 / 14 Plus, iPad, MacBook ---------- */
+  html, body{ overflow-x:hidden; }
+  body{ min-height:100vh; min-height:100dvh; }
+  #app{ padding-left:max(12px, env(safe-area-inset-left)); padding-right:max(12px, env(safe-area-inset-right)); }
+  .navbar{ padding-left:max(8px, env(safe-area-inset-left)); padding-right:max(8px, env(safe-area-inset-right)); }
+  .max-h-\[92vh\]{ max-height:92vh; max-height:92dvh; }
+  @media (min-width:640px){
+    #app{ padding-left:max(20px, env(safe-area-inset-left)); padding-right:max(20px, env(safe-area-inset-right)); }
+  }
+  /* iPad et plus : sélecteur de mois centré, barre du bas plus généreuse */
+  @media (min-width:768px){
+    .sel-bar{ max-width:560px; margin-left:auto; margin-right:auto; }
+    .navbar .inner{ max-width:720px; }
+    .navbtn{ padding:10px 4px; font-size:13px; }
+    .navbtn i{ font-size:22px; }
+    .navspace{ height:calc(92px + env(safe-area-inset-bottom,0px)); }
+  }
+  /* MacBook : contenu centré, lecture confortable */
+  @media (min-width:1280px){
+    #app{ max-width:1240px; }
+    .sel-bar{ max-width:620px; }
+  }
+  /* iPhone en paysage : barre du bas plus compacte */
+  @media (max-height:480px) and (orientation:landscape){
+    .navbtn{ flex-direction:row; justify-content:center; padding:6px 2px; }
+    .navbtn i{ font-size:16px; }
+  }
 </style>
 </head>
 
@@ -239,7 +267,7 @@
     </div>
 
     <!-- SÉLECTEUR TEMPOREL GLOBAL -->
-    <div class="flex items-center gap-2 mt-3">
+    <div class="sel-bar flex items-center gap-2 mt-3">
       <button id="btn-prev" class="h-10 w-10 rounded-xl glass-soft hover:bg-white/10 shrink-0" aria-label="Mois précédent">
         <i class="fa-solid fa-chevron-left text-slate-300"></i>
       </button>
@@ -2214,7 +2242,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-d';
+const APP_VERSION = '2026-12-05-e';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

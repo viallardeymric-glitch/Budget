@@ -814,12 +814,13 @@ function ligneHTML(k, type, l){
   const soldee = l.empruntIds && l.montant === 0;
   return `<tr class="border-t border-white/5 ${soldee ? 'opacity-40' : ''}">
     <td class="py-2 pr-2">
-      <input value="${(l.libelle||'').replace(/"/g,'&quot;')}" onchange="majLigne('${type}','${l.id}','libelle',this.value)"
-             class="bg-transparent w-full text-sm text-slate-200 border-b border-transparent hover:border-white/10 focus:border-menthe py-1">
+      <textarea rows="1" spellcheck="false" onchange="majLigne('${type}','${l.id}','libelle',this.value.replace(/\n/g,' ').trim())"
+             oninput="ajusterHauteur(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+             class="lib-input bg-transparent w-full text-sm text-slate-200 border-b border-transparent hover:border-white/10 focus:border-menthe py-1 resize-none overflow-hidden block leading-snug">${(l.libelle||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea>
       ${l.note ? `<div class="text-[10px] text-slate-500 mt-0.5">${l.note}</div>` : ''}
       ${emp.length ? `<div class="text-[10px] text-ambre mt-0.5"><i class="fa-solid fa-link mr-1"></i>${soldee ? 'Emprunt soldé' : 'Calculé sur l’échéancier'}</div>` : ''}
       ${l.categorie === 'epargne' ? `<div class="flex items-center gap-1 mt-1 text-[10px] text-pink-400"><i class="fa-solid fa-arrow-right-arrow-left"></i>
-        <select onchange="lierLigne('${l.id}',this.value)" class="bg-transparent border border-white/10 rounded-lg px-1.5 py-0.5 text-[11px] text-pink-400 max-w-[11rem]">
+        <select onchange="lierLigne('${l.id}',this.value)" class="bg-transparent border border-white/10 rounded-lg px-1.5 py-0.5 text-[11px] text-pink-400 max-w-full">
           <option value="">Compte : aucun</option>
           ${S.livrets.map(x => `<option value="${x.id}" ${x.id === l.livretId ? 'selected' : ''}>${x.nom}${x.banque ? ' · ' + x.banque : ''}</option>`).join('')}
           <option value="__nouveau">+ Nouveau compte…</option>
@@ -1927,6 +1928,9 @@ function allerOnglet(t){
 /* ==========================================================================================
    17. RENDU GLOBAL + NAVIGATION TEMPORELLE
    ========================================================================================== */
+/* Les libellés longs passent à la ligne au lieu d'être coupés */
+function ajusterHauteur(el){ el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+function ajusterLibelles(){ document.querySelectorAll('textarea.lib-input').forEach(ajusterHauteur); }
 function rendre(){
   if (!S) return;
   sauverVue();
@@ -1936,6 +1940,7 @@ function rendre(){
   assurerMois(cle(VUE.annee, VUE.mois));
   ({ dashboard:renderDashboard, saisie:renderSaisie, emprunts:renderEmprunts,
      epargne:renderEpargne, previ:renderPrevi, params:renderParams })[VUE.onglet]();
+  ajusterLibelles();
 }
 function deplacer(n){
   const k = addMois(cle(VUE.annee, VUE.mois), n);

@@ -1639,7 +1639,7 @@ function simuCalcul(){
   const financeHorsPret = r2(apport + ptzMontant + relaisMontant);
   const prixMax = Math.max(0, r2((capacite + financeHorsPret - (+v.travaux || 0) - (+v.fraisDivers || 0)) / (1 + (+v.notairePct || 0) / 100)));
   return { v, k, venteUtilisee, sold, gardes, crdSolde, iraTotal, fraisVente, fisc, produitNet, epargneUtilisee, apport, notaire, coutProjet, coutOperation,
-           aEmprunter, reliquat, n, mensu, assur, nouvelle, revenus, mensuGardees, mensuSoldees, endettement,
+           aEmprunter, reliquat, n, mensu, assur, nouvelle, revenus, mensuGardees, mensuSoldees, nouvelleRef, endettement,
            resteActuel, resteApres, resteRelais, capacite, prixMax, coutCredit:r2(mensu * n - aEmprunter),
            ptz, ptzMontant, relaisMontant, interetsMois, assurRelais, interetsTotal, coutRelais, excedent, aEmprunterApres, nouvelleApres,
            conditionsRelais, relaisPlafond };
@@ -1715,15 +1715,20 @@ function simuResultats(){
     <div class="glass rounded-2xl p-5">
       <h3 class="font-bold text-white mb-2">Votre budget après projet</h3>
       ${simuLigne('Revenus mensuels', eur0(r.revenus))}
+      ${simuLigne('Mensualités de crédit avant projet', eur(r.mensuSoldees + r.mensuGardees), '', 'Tous vos crédits actuels')}
+      ${r.sold.map(x => simuLigne('Crédit soldé : ' + x.e.nom, '− ' + eur(x.mensu), 'text-menthe')).join('')}
       ${r.gardes.map(x => simuLigne('Crédit conservé : ' + x.e.nom, eur(x.mensu), 'text-slate-300')).join('')}
+      ${simuLigne('Nouveau prêt' + (v.relais ? ' (après la vente)' : ''), eur(r.nouvelleRef), '', 'Assurance comprise')}
+      ${simuLigne('Mensualités de crédit après projet', eur(r.mensuGardees + r.nouvelleRef), 'text-ambre')}
       ${simuLigne('Taux d’endettement', r.endettement.toLocaleString('fr-FR') + ' %', tCls, verdict)}
       ${simuLigne('Reste du mois avant projet', eur0(r.resteActuel))}
       ${simuLigne('Reste du mois après projet', eur0(r.resteApres), r.resteApres >= 0 ? 'text-menthe' : 'text-corail', 'Crédits soldés en moins, nouvelle mensualité en plus')}
     </div>
     <div class="glass rounded-2xl p-5">
       <h3 class="font-bold text-white mb-2">Ce que vous pouvez viser</h3>
-      ${simuLigne('Capacité d’emprunt à ' + v.endettementMax + ' %', eur0(r.capacite))}
-      ${simuLigne('Prix maximum du bien', eur0(r.prixMax), 'text-menthe', 'Avec votre apport, frais de notaire et travaux compris')}
+      ${simuLigne('Capacité d’emprunt à ' + v.endettementMax + ' %', eur0(r.capacite), '', 'Le prêt seul, sans l’apport')}
+      ${simuLigne('+ Apport et financements', '+ ' + eur0(r.financeHorsPret), '', 'Vente utilisée, épargne' + (v.ptz ? ', PTZ' : '') + (v.relais ? ', relais' : ''))}
+      ${simuLigne('Prix maximum du bien', eur0(r.prixMax), 'text-menthe', 'Frais de notaire et travaux déduits')}
     </div>`;
 }
 function simuMaj(persister){
@@ -2706,7 +2711,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-h';
+const APP_VERSION = '2026-12-05-i';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

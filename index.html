@@ -1472,6 +1472,7 @@ const PTZ_DUREES = [{ total:25, differe:10 }, { total:20, differe:8 }, { total:1
 const SIMU_DEFAUT = { mois:null, prixVente:0, fraisVentePct:5, fraisVenteFixe:0, iraPct:3,
   rembourse:{}, epargne:{}, venteApport:'', prixAchat:0, notairePct:7.5, travaux:0, fraisDivers:0,
   taux:3.5, duree:20, assurPct:0.3, revenus:'', endettementMax:35,
+  louerActuel:false, loyerAct:0, loyerActPct:70, locActCharges:0, locActVacance:5, locActGestion:0,
   epargneMontant:'', locatif:false, loyer:0, loyerPct:70, locCharges:0, locVacance:5, locGestion:0,
   pretTravaux:false, ttMontant:'', ttTaux:4.5, ttDuree:10, ttAssur:0.3,
   /* fiscalité de la vente */
@@ -1572,7 +1573,8 @@ function ptzCalcul(v, coutOperation, besoin){
 }
 
 function simuCalcul(vv){
-  const v = vv || simu(), k = v.mois;
+  const v0 = vv || simu(), garde = !!v0.louerActuel;
+  const v = garde ? Object.assign({}, v0, { prixVente:0, fraisVenteFixe:0, relais:false, rp:true }) : v0, k = v.mois;
   assurerMois(k);
   const m = S.mois[k];
   const sold = [], gardes = [];
@@ -1580,7 +1582,7 @@ function simuCalcul(vv){
     const st = etatEmprunt(e, k), apres = etatEmprunt(e, addMois(k, 1));
     if (!st.crd && !st.actif) return;
     const mensu = apres.echeance + (apres.actif ? (e.assuranceMensuelle || 0) : 0);
-    if (v.rembourse[e.id] !== false){
+    if (!garde && v.rembourse[e.id] !== false){
       const ira = r2(Math.min(st.crd * (+v.iraPct || 0) / 100, st.crd * e.taux / 1200 * 6));
       sold.push({ e, crd:st.crd, ira, mensu });
     } else gardes.push({ e, crd:st.crd, mensu });
@@ -1641,9 +1643,14 @@ function simuCalcul(vv){
   const revenusMois = r2(revLignes.reduce((t,x) => t + x.retenu, 0));
   const manuel = !isNaN(nb(v.revenus));
   const revenusBase = manuel ? r2(nb(v.revenus)) : revenusMois;
-  const loyerBrut = v.locatif ? (+v.loyer || 0) : 0;
-  const loyerBanque = r2(loyerBrut * (+v.loyerPct || 0) / 100);
-  const loyerNet = v.locatif ? r2(loyerBrut * (1 - (+v.locVacance || 0) / 100) * (1 - (+v.locGestion || 0) / 100) - (+v.locCharges || 0)) : 0;
+  const netLoc = (brut, vac, gest, ch) => brut > 0 ? r2(brut * (1 - (+vac || 0) / 100) * (1 - (+gest || 0) / 100) - (+ch || 0)) : 0;
+  const loyerNeufBrut = v.locatif ? (+v.loyer || 0) : 0;
+  const loyerNeufBanque = r2(loyerNeufBrut * (+v.loyerPct || 0) / 100);
+  const loyerNeufNet = netLoc(loyerNeufBrut, v.locVacance, v.locGestion, v.locCharges);
+  const loyerActBrut = garde ? (+v.loyerAct || 0) : 0;
+  const loyerActBanque = r2(loyerActBrut * (+v.loyerActPct || 0) / 100);
+  const loyerActNet = netLoc(loyerActBrut, v.locActVacance, v.locActGestion, v.locActCharges);
+  const loyerBrut = loyerNeufBrut, loyerBanque = r2(loyerNeufBanque + loyerActBanque), loyerNet = r2(loyerNeufNet + loyerActNet);
   const revenus = r2(revenusBase + loyerBanque);
   const mensuGardees = r2(gardes.reduce((t,x) => t + x.mensu, 0));
   const mensuSoldees = r2(sold.reduce((t,x) => t + x.mensu, 0));
@@ -1651,14 +1658,15 @@ function simuCalcul(vv){
   const endettement = revenus > 0 ? r2((mensuGardees + nouvelleRef) / revenus * 100) : 0;
   const resteActuel = resteMois(m);
   const resteApres = r2(resteActuel + mensuSoldees - nouvelleRef + loyerNet);
-  const cashflowBien = r2(loyerNet - nouvelleRef);
+  const cashflowBien = r2(loyerNeufNet - nouvelleRef);
+  const cashflowActuel = r2(loyerActNet - mensuGardees);
   const resteRelais = r2(resteActuel - nouvelle - interetsMois - assurRelais);
   const maxMensu = Math.max(0, r2(revenus * (+v.endettementMax || 35) / 100 - mensuGardees - mensuTravaux));
   const coutParEuro = n ? (pmt(1000000, v.taux, n) / 1000000 + (+v.assurPct || 0) / 1200) : 0;
   const capacite = coutParEuro > 0 ? r2(maxMensu / coutParEuro) : 0;
   const financeHorsPret = r2(apport + ptzMontant + relaisMontant + travauxPret);
   const prixMax = Math.max(0, r2((capacite + financeHorsPret - (+v.travaux || 0) - (+v.fraisDivers || 0)) / (1 + (+v.notairePct || 0) / 100)));
-  return { v, k, revenusBase, loyerBrut, loyerBanque, loyerNet, cashflowBien, travauxPret, mensuTravaux, coutTravaux, epargneDispo, revLignes, revenusMois, revManuel:manuel, venteUtilisee, sold, gardes, crdSolde, iraTotal, fraisVente, fisc, produitNet, epargneUtilisee, apport, notaire, coutProjet, coutOperation,
+  return { v, k, garde, loyerActBrut, loyerActBanque, loyerActNet, loyerNeufBrut, loyerNeufBanque, cashflowActuel, revenusBase, loyerBrut, loyerBanque, loyerNet, cashflowBien, travauxPret, mensuTravaux, coutTravaux, epargneDispo, revLignes, revenusMois, revManuel:manuel, venteUtilisee, sold, gardes, crdSolde, iraTotal, fraisVente, fisc, produitNet, epargneUtilisee, apport, notaire, coutProjet, coutOperation,
            aEmprunter, reliquat, n, mensu, assur, nouvelle, revenus, mensuGardees, mensuSoldees, nouvelleRef, endettement,
            resteActuel, resteApres, resteRelais, capacite, prixMax, coutCredit:r2(mensu * n - aEmprunter),
            ptz, ptzMontant, relaisMontant, interetsMois, assurRelais, interetsTotal, coutRelais, excedent, aEmprunterApres, nouvelleApres,
@@ -1691,7 +1699,14 @@ function simuResultats(){
       <p class="text-3xl font-extrabold num ${r.produitNet >= 0 ? 'text-menthe' : 'text-corail'}">${eur0(r.produitNet)}</p>
       <p class="text-xs text-slate-400 mt-1">Apport disponible pour l’achat : ${eur0(r.apport)}${v.relais ? ' (hors vente, financée par le relais)' : ''}.</p>
     </div>
-    <div class="glass rounded-2xl p-5">
+    ${r.garde ? `<div class="glass rounded-2xl p-5">
+      <h3 class="font-bold text-white mb-2">Votre bien actuel mis en location</h3>
+      ${simuLigne('Loyer mensuel', eur0(r.loyerActBrut))}
+      ${simuLigne('Retenu par la banque', eur0(r.loyerActBanque), 'text-menthe', v.loyerActPct + ' %')}
+      ${simuLigne('Loyer net encaissé', eur0(r.loyerActNet), '', 'Après vacance, gestion et charges')}
+      ${r.gardes.map(x => simuLigne('Crédit conservé : ' + x.e.nom, eur(x.mensu), 'text-slate-300')).join('') || simuLigne('Aucun crédit en cours', eur0(0), 'text-slate-400')}
+      ${simuLigne('Pas de vente : aucun apport issu du bien', eur0(0), 'text-slate-400')}
+    </div>` : `<div class="glass rounded-2xl p-5">
       <h3 class="font-bold text-white mb-2">Vente de votre bien</h3>
       ${simuLigne('Prix de vente', eur0(v.prixVente))}
       ${simuLigne('Frais de vente', '− ' + eur0(r.fraisVente))}
@@ -1702,7 +1717,7 @@ function simuResultats(){
       ${f.impot ? simuLigne('dont prélèvements sociaux 17,2 %', eur0(f.ps), 'text-slate-400', 'Base ' + eur0(f.pvPS) + ' après abattement de ' + (Math.round(f.abPS * 100) / 100) + ' %') : ''}
       ${f.surtaxe ? simuLigne('dont surtaxe plus-values élevées', eur0(f.surtaxe), 'text-slate-400') : ''}
       ${simuLigne('Produit net de la vente', eur0(r.produitNet), r.produitNet >= 0 ? 'text-menthe' : 'text-corail')}
-    </div>
+    </div>`}
     <div class="glass rounded-2xl p-5">
       <h3 class="font-bold text-white mb-2">Nouvel achat et financement</h3>
       ${simuLigne('Prix + frais de notaire', eur0(v.prixAchat + r.notaire), '', 'Notaire ' + eur0(r.notaire))}
@@ -1738,7 +1753,8 @@ function simuResultats(){
       <h3 class="font-bold text-white mb-2">Revenus pris en compte</h3>
       ${r.revLignes.map(x => simuLigne(x.libelle, eur0(x.retenu), x.retenu ? '' : 'text-slate-500',
           x.freq === 'mensuel' ? 'Revenu mensuel' : x.freq === 'annuel' ? eur0(x.montant) + ' par an, divisé par 12' : 'Revenu ponctuel : non retenu')).join('') || simuLigne('Aucun revenu saisi ce mois-ci', eur0(0), 'text-slate-400')}
-      ${v.locatif ? simuLigne('Loyers retenus par la banque', eur0(r.loyerBanque), '', v.loyerPct + ' % de ' + eur0(r.loyerBrut) + ' de loyer') : ''}
+      ${r.garde ? simuLigne('Loyer de votre bien actuel retenu', eur0(r.loyerActBanque), '', v.loyerActPct + ' % de ' + eur0(r.loyerActBrut) + ' de loyer') : ''}
+      ${v.locatif ? simuLigne('Loyer du nouveau bien retenu', eur0(r.loyerNeufBanque), '', v.loyerPct + ' % de ' + eur0(r.loyerNeufBrut) + ' de loyer') : ''}
       ${simuLigne('Revenus mensuels retenus', eur0(r.revenus), 'text-menthe', r.revManuel ? 'Montant saisi à la main (revenus du mois : ' + eur0(r.revenusMois) + ')' : 'Calculé à partir de ' + libMois(v.mois).toLowerCase() + ' : modifiable dans « Nouvel achat »')}
     </div>
     <div class="glass rounded-2xl p-5">
@@ -1751,8 +1767,9 @@ function simuResultats(){
       ${simuLigne('Mensualités de crédit après projet', eur(r.mensuGardees + r.nouvelleRef), 'text-ambre')}
       ${simuLigne('Taux d’endettement', r.endettement.toLocaleString('fr-FR') + ' %', tCls, verdict)}
       ${simuLigne('Reste du mois avant projet', eur0(r.resteActuel))}
-      ${v.locatif ? simuLigne('Loyer net encaissé', '+ ' + eur0(r.loyerNet), 'text-menthe', 'Après vacance locative, gestion et charges non récupérables') : ''}
-      ${simuLigne('Reste du mois après projet', eur0(r.resteApres), r.resteApres >= 0 ? 'text-menthe' : 'text-corail', 'Crédits soldés en moins, nouvelle mensualité en plus' + (v.locatif ? ', loyer net en plus' : ''))}
+      ${(v.locatif || r.garde) ? simuLigne('Loyers nets encaissés', '+ ' + eur0(r.loyerNet), 'text-menthe', 'Après vacance locative, gestion et charges non récupérables') : ''}
+      ${simuLigne('Reste du mois après projet', eur0(r.resteApres), r.resteApres >= 0 ? 'text-menthe' : 'text-corail', 'Crédits soldés en moins, nouvelle mensualité en plus' + ((v.locatif || r.garde) ? ', loyers nets en plus' : ''))}
+      ${r.garde ? simuLigne('Votre bien actuel s’autofinance ?', (r.cashflowActuel >= 0 ? '+ ' : '− ') + eur0(Math.abs(r.cashflowActuel)) + ' / mois', r.cashflowActuel >= 0 ? 'text-menthe' : 'text-ambre', 'Loyer net moins les crédits conservés, avant impôts') : ''}
       ${v.locatif ? simuLigne('Le bien s’autofinance ?', (r.cashflowBien >= 0 ? '+ ' : '− ') + eur0(Math.abs(r.cashflowBien)) + ' / mois', r.cashflowBien >= 0 ? 'text-menthe' : 'text-ambre', 'Loyer net moins mensualités du nouveau prêt, avant impôts') : ''}
     </div>
     <div class="glass rounded-2xl p-5">
@@ -1914,7 +1931,17 @@ function renderSimu(){
                  class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
         </div>
         <div class="glass rounded-2xl p-5 space-y-3">
-          <h3 class="font-bold text-white">Vente de votre bien</h3>
+          <h3 class="font-bold text-white">Votre bien actuel</h3>
+          ${simuCoche('louerActuel','Je le garde et je le mets en location (pas de vente)','Vos crédits continuent, les loyers comptent pour la banque')}
+          ${v.louerActuel ? `<div class="grid grid-cols-2 gap-3">
+            ${simuChamp('loyerAct','Loyer mensuel hors charges (€)')}
+            ${simuChamp('loyerActPct','Part retenue par la banque (%)','Souvent 70 %, parfois 80 %')}
+            ${simuChamp('locActCharges','Charges non récupérables (€ / mois)','Taxe foncière ÷ 12, assurance propriétaire…')}
+            ${simuChamp('locActVacance','Vacance locative (%)')}
+            ${simuChamp('locActGestion','Frais de gestion (%)','0 si vous gérez vous-même')}
+          </div>
+          <p class="text-[11px] text-slate-400">Vos crédits actuels restent à votre charge et sont comptés dans l’endettement. Un PTZ est en principe impossible tant que vous êtes propriétaire.</p>` : `
+          <h4 class="text-sm font-semibold text-slate-300">Vente</h4>
           <div class="grid grid-cols-2 gap-3">
             ${simuChamp('prixVente','Prix de vente (€)')}
             ${simuChamp('fraisVentePct','Frais d’agence (%)')}
@@ -1927,9 +1954,9 @@ function renderSimu(){
               <input type="checkbox" class="accent-menthe w-5 h-5 shrink-0" ${v.rembourse[x.e.id] !== false ? 'checked' : ''} onchange="simuRemb('${x.e.id}',this.checked)">
               <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-white">${x.e.nom}</span>
                 <span class="block text-[11px] text-slate-400">Capital restant ${eur0(x.st.crd)} · ${eur(x.st.echeance)}/mois</span></span>
-            </label>`).join('') : '<p class="text-xs text-slate-400">Aucun crédit en cours à cette date.</p>'}
+            </label>`).join('') : '<p class="text-xs text-slate-400">Aucun crédit en cours à cette date.</p>'}`}
         </div>
-        <div class="glass rounded-2xl p-5 space-y-3">
+        ${v.louerActuel ? '' : `<div class="glass rounded-2xl p-5 space-y-3">
           <h3 class="font-bold text-white">Fiscalité de la vente</h3>
           ${simuCoche('rp','Résidence principale','Plus-value exonérée d’impôt : rien à renseigner')}
           ${v.rp ? '' : `
@@ -1943,10 +1970,10 @@ function renderSimu(){
             </div>
             ${simuCoche('remploi','1ʳᵉ cession d’un logement autre que la résidence principale','Exonération si vous n’étiez pas propriétaire de votre résidence principale depuis 4 ans et que vous la rachetez sous 24 mois')}
             ${v.remploi ? simuChamp('remploiMontant','Montant remployé dans la résidence principale (€)','Vide = prix du nouveau bien','prix du bien') : ''}`}
-        </div>
+        </div>`}
         <div class="glass rounded-2xl p-5 space-y-3">
           <h3 class="font-bold text-white">Apport : vente et épargne</h3>
-          ${v.relais ? '<p class="text-xs text-slate-400">Avec un prêt relais, le produit de la vente sert à rembourser le relais : il n’entre pas dans l’apport.</p>' : `
+          ${v.louerActuel ? '<p class="text-xs text-slate-400">Pas de vente : seule l’épargne entre dans l’apport.</p>' : v.relais ? '<p class="text-xs text-slate-400">Avec un prêt relais, le produit de la vente sert à rembourser le relais : il n’entre pas dans l’apport.</p>' : `
           <div class="flex items-center gap-3">
             <span class="min-w-0 flex-1"><span class="block text-sm text-white">Produit de la vente</span>
               <span class="block text-[11px] text-slate-400">Disponible : <span id="simu-dispo">${eur0(simuCalcul().produitNet)}</span> · vide = tout utiliser</span></span>
@@ -2012,7 +2039,7 @@ function renderSimu(){
               ${simuChamp('ptzManuel','Montant PTZ (€)','','auto')}
             </div>`}
         </div>
-        <div class="glass rounded-2xl p-5 space-y-3">
+        ${v.louerActuel ? '' : `<div class="glass rounded-2xl p-5 space-y-3">
           <h3 class="font-bold text-white">Prêt relais</h3>
           ${simuCoche('relais','Acheter avant d’avoir vendu (prêt relais)','Le relais avance une partie du prix de votre bien, remboursée à la vente')}
           ${!v.relais ? '' : `
@@ -2024,7 +2051,7 @@ function renderSimu(){
               ${simuChamp('relaisDuree','Durée avant la vente (mois)','12 mois, renouvelable une fois : 24 maximum')}
             </div>
             ${simuSelect('relaisFranchise','Paiement des intérêts',[['partielle','Chaque mois (franchise partielle)'],['totale','À la vente (franchise totale, 12 mois max)']])}`}
-        </div>
+        </div>`}
         <p class="text-[11px] text-slate-500 px-1">Simulation indicative, à confirmer avec votre notaire et votre banque (fiscalité, barèmes du PTZ et conditions du relais évoluent). Rien n’est modifié dans votre budget.</p>
       </div>
     </div>`;
@@ -2855,7 +2882,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-m';
+const APP_VERSION = '2026-12-05-n';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

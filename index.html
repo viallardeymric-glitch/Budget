@@ -285,6 +285,7 @@
   <section id="tab-emprunts"  class="tabpane mt-5 hidden"></section>
   <section id="tab-epargne"   class="tabpane mt-5 hidden"></section>
   <section id="tab-previ"     class="tabpane mt-5 hidden"></section>
+  <section id="tab-simu"      class="tabpane mt-5 hidden"></section>
   <section id="tab-params"    class="tabpane mt-5 hidden"></section>
   <div class="navspace"></div>
 </main>
@@ -1428,6 +1429,219 @@ function projection(){
   return res;
 }
 
+/* ==========================================================================================
+   MENSUALITÉ D'UN PRÊT ET SIMULATEUR D'ACHAT IMMOBILIER
+   ========================================================================================== */
+function pmt(capital, tauxAnnuel, nbMois){
+  capital = +capital || 0; nbMois = Math.round(+nbMois || 0);
+  if (capital <= 0 || nbMois <= 0) return 0;
+  const i = (+tauxAnnuel || 0) / 1200;
+  return r2(i === 0 ? capital / nbMois : capital * i / (1 - Math.pow(1 + i, -nbMois)));
+}
+function capaciteEmprunt(mensualite, tauxAnnuel, nbMois){
+  const i = (+tauxAnnuel || 0) / 1200; nbMois = Math.round(+nbMois || 0);
+  if (mensualite <= 0 || nbMois <= 0) return 0;
+  return i === 0 ? mensualite * nbMois : mensualite * (1 - Math.pow(1 + i, -nbMois)) / i;
+}
+function calculerEmpruntForm(){
+  const g = i => (document.getElementById(i) || {}).value || '';
+  const cap = r2(g('e-cap')), taux = parseFloat(g('e-taux')) || 0, n = parseInt(g('e-duree'), 10), debut = g('e-debut');
+  const res = document.getElementById('e-calc-res');
+  if (!(cap > 0) || !(n > 0) || !debut){ res.textContent = 'Renseigne le capital, la durée et le mois de la 1re échéance.'; return; }
+  const m = pmt(cap, taux, n);
+  const set = (i, v) => { document.getElementById(i).value = v; };
+  set('e-m1', m); set('e-f1', addMois(debut, n - 1));
+  set('e-m2', ''); set('e-f2', '');
+  set('e-ancre', addMois(debut, -1)); set('e-crd', cap);
+  res.textContent = 'Mensualité ' + eur(m) + ' hors assurance, fin du prêt en ' + libMois(addMois(debut, n - 1)).toLowerCase() +
+                    ', coût des intérêts ' + eur(r2(m * n - cap)) + '. Vérifie sur ton tableau d’amortissement : la banque peut arrondir autrement.';
+}
+
+const SIMU_DEFAUT = { mois:null, prixVente:0, fraisVentePct:5, fraisVenteFixe:0, iraPct:3,
+  rembourse:{}, epargne:{}, prixAchat:0, notairePct:7.5, travaux:0, fraisDivers:0,
+  taux:3.5, duree:20, assurPct:0.3, revenus:'', endettementMax:35 };
+function simu(){
+  if (!S.simuImmo) S.simuImmo = JSON.parse(JSON.stringify(SIMU_DEFAUT));
+  const v = S.simuImmo;
+  Object.keys(SIMU_DEFAUT).forEach(c => { if (v[c] === undefined) v[c] = JSON.parse(JSON.stringify(SIMU_DEFAUT[c])); });
+  if (!v.mois) v.mois = cle(VUE.annee, VUE.mois);
+  return v;
+}
+function simuCalcul(){
+  const v = simu(), k = v.mois;
+  assurerMois(k);
+  const m = S.mois[k];
+  const sold = [], gardes = [];
+  S.emprunts.forEach(e => {
+    const st = etatEmprunt(e, k), apres = etatEmprunt(e, addMois(k, 1));
+    if (!st.crd && !st.actif) return;
+    if (v.rembourse[e.id] !== false){
+      const ira = r2(Math.min(st.crd * (+v.iraPct || 0) / 100, st.crd * e.taux / 1200 * 6));
+      sold.push({ e, crd:st.crd, ira, mensu:apres.echeance + (apres.actif ? (e.assuranceMensuelle || 0) : 0) });
+    } else gardes.push({ e, crd:st.crd, mensu:apres.echeance + (apres.actif ? (e.assuranceMensuelle || 0) : 0) });
+  });
+  const crdSolde = r2(sold.reduce((t,x) => t + x.crd, 0)), iraTotal = r2(sold.reduce((t,x) => t + x.ira, 0));
+  const fraisVente = r2((+v.prixVente || 0) * (+v.fraisVentePct || 0) / 100 + (+v.fraisVenteFixe || 0));
+  const produitNet = r2((+v.prixVente || 0) - fraisVente - crdSolde - iraTotal);
+  const epargneUtilisee = r2(Object.values(v.epargne).reduce((t,x) => t + (+x || 0), 0));
+  const apport = r2(produitNet + epargneUtilisee);
+  const notaire = r2((+v.prixAchat || 0) * (+v.notairePct || 0) / 100);
+  const coutProjet = r2((+v.prixAchat || 0) + notaire + (+v.travaux || 0) + (+v.fraisDivers || 0));
+  const aEmprunter = Math.max(0, r2(coutProjet - apport));
+  const reliquat = Math.max(0, r2(apport - coutProjet));
+  const n = Math.round((+v.duree || 0) * 12);
+  const mensu = pmt(aEmprunter, v.taux, n);
+  const assur = r2(aEmprunter * (+v.assurPct || 0) / 1200);
+  const nouvelle = r2(mensu + assur);
+  const revenus = v.revenus !== '' && v.revenus != null ? r2(v.revenus) : totalRevenus(m);
+  const mensuGardees = r2(gardes.reduce((t,x) => t + x.mensu, 0));
+  const mensuSoldees = r2(sold.reduce((t,x) => t + x.mensu, 0));
+  const endettement = revenus > 0 ? r2((mensuGardees + nouvelle) / revenus * 100) : 0;
+  const resteActuel = resteMois(m);
+  const resteApres = r2(resteActuel + mensuSoldees - nouvelle);
+  const maxMensu = Math.max(0, r2(revenus * (+v.endettementMax || 35) / 100 - mensuGardees));
+  const coutParEuro = n ? (pmt(1000000, v.taux, n) / 1000000 + (+v.assurPct || 0) / 1200) : 0;
+  const capacite = coutParEuro > 0 ? r2(maxMensu / coutParEuro) : 0;
+  const prixMax = Math.max(0, r2((capacite + apport - (+v.travaux || 0) - (+v.fraisDivers || 0)) / (1 + (+v.notairePct || 0) / 100)));
+  return { v, k, sold, gardes, crdSolde, iraTotal, fraisVente, produitNet, epargneUtilisee, apport, notaire, coutProjet,
+           aEmprunter, reliquat, n, mensu, assur, nouvelle, revenus, mensuGardees, mensuSoldees, endettement,
+           resteActuel, resteApres, capacite, prixMax, coutCredit:r2(mensu * n - aEmprunter) };
+}
+function simuLigne(lib, val, cls, aide){
+  return `<div class="flex items-baseline justify-between gap-3 py-1.5 border-b border-white/5 last:border-0">
+    <span class="text-sm text-slate-300">${lib}${aide ? `<span class="block text-[10px] text-slate-500">${aide}</span>` : ''}</span>
+    <span class="num font-semibold whitespace-nowrap ${cls || 'text-white'}">${val}</span></div>`;
+}
+function simuResultats(){
+  const r = simuCalcul(), v = r.v;
+  const tCls = r.endettement <= v.endettementMax ? 'text-menthe' : (r.endettement <= 40 ? 'text-ambre' : 'text-corail');
+  const verdict = !(v.prixAchat > 0) ? 'Renseigne le prix du bien visé pour voir la faisabilité.'
+    : r.endettement <= v.endettementMax ? 'Dans les clous : le taux d’endettement reste sous ' + v.endettementMax + ' %.'
+    : r.endettement <= 40 ? 'Limite : au-dessus de ' + v.endettementMax + ' %, certaines banques refuseront.'
+    : 'Trop élevé : il faut plus d’apport, un prix plus bas ou une durée plus longue.';
+  return `
+    <div class="glass rounded-2xl p-5">
+      <p class="text-xs text-slate-400">Après vente et remboursement des crédits</p>
+      <p class="text-3xl font-extrabold num ${r.produitNet >= 0 ? 'text-menthe' : 'text-corail'}">${eur0(r.produitNet)}</p>
+      <p class="text-xs text-slate-400 mt-1">Il te reste ${eur0(r.apport)} d’apport avec l’épargne utilisée.</p>
+    </div>
+    <div class="glass rounded-2xl p-5">
+      <h3 class="font-bold text-white mb-2">Vente de votre bien</h3>
+      ${simuLigne('Prix de vente', eur0(v.prixVente))}
+      ${simuLigne('Frais de vente', '− ' + eur0(r.fraisVente))}
+      ${r.sold.map(x => simuLigne('Crédit soldé : ' + x.e.nom, '− ' + eur0(x.crd), 'text-corail', x.ira ? 'dont indemnités estimées ' + eur0(x.ira) + ' en plus' : '')).join('') || simuLigne('Aucun crédit remboursé', eur0(0), 'text-slate-400')}
+      ${r.iraTotal ? simuLigne('Indemnités de remboursement anticipé', '− ' + eur0(r.iraTotal), 'text-corail') : ''}
+      ${simuLigne('Produit net de la vente', eur0(r.produitNet), r.produitNet >= 0 ? 'text-menthe' : 'text-corail')}
+      ${simuLigne('Épargne utilisée', '+ ' + eur0(r.epargneUtilisee))}
+      ${simuLigne('Apport total', eur0(r.apport), 'text-menthe')}
+    </div>
+    <div class="glass rounded-2xl p-5">
+      <h3 class="font-bold text-white mb-2">Nouvel achat</h3>
+      ${simuLigne('Prix + frais de notaire', eur0(v.prixAchat + r.notaire), '', 'Notaire ' + eur0(r.notaire))}
+      ${simuLigne('Travaux et frais divers', eur0((+v.travaux || 0) + (+v.fraisDivers || 0)))}
+      ${simuLigne('Coût total du projet', eur0(r.coutProjet))}
+      ${simuLigne('Montant à emprunter', eur0(r.aEmprunter), r.aEmprunter ? 'text-ambre' : 'text-menthe')}
+      ${r.reliquat ? simuLigne('Trésorerie restante après achat', eur0(r.reliquat), 'text-menthe', 'Aucun emprunt nécessaire') : ''}
+      ${simuLigne('Mensualité du nouveau prêt', eur(r.mensu), '', 'Assurance ' + eur(r.assur))}
+      ${simuLigne('Mensualité assurance comprise', eur(r.nouvelle))}
+      ${simuLigne('Coût des intérêts', eur0(r.coutCredit))}
+    </div>
+    <div class="glass rounded-2xl p-5">
+      <h3 class="font-bold text-white mb-2">Votre budget après projet</h3>
+      ${simuLigne('Revenus mensuels', eur0(r.revenus))}
+      ${r.gardes.map(x => simuLigne('Crédit conservé : ' + x.e.nom, eur(x.mensu), 'text-slate-300')).join('')}
+      ${simuLigne('Taux d’endettement', r.endettement.toLocaleString('fr-FR') + ' %', tCls, verdict)}
+      ${simuLigne('Reste du mois avant projet', eur0(r.resteActuel))}
+      ${simuLigne('Reste du mois après projet', eur0(r.resteApres), r.resteApres >= 0 ? 'text-menthe' : 'text-corail', 'Crédits soldés en moins, nouvelle mensualité en plus')}
+    </div>
+    <div class="glass rounded-2xl p-5">
+      <h3 class="font-bold text-white mb-2">Ce que vous pouvez viser</h3>
+      ${simuLigne('Capacité d’emprunt à ' + v.endettementMax + ' %', eur0(r.capacite))}
+      ${simuLigne('Prix maximum du bien', eur0(r.prixMax), 'text-menthe', 'Avec votre apport, frais de notaire et travaux compris')}
+    </div>`;
+}
+function simuMaj(persister){
+  const el = document.getElementById('simu-res'); if (el) el.innerHTML = simuResultats();
+  if (persister){ S.majLe = Date.now(); sauver(); }
+}
+function simuSet(c, val, persister){
+  const v = simu();
+  if (c === 'mois') v.mois = val || v.mois;
+  else v[c] = val === '' ? (c === 'revenus' ? '' : 0) : (parseFloat(String(val).replace(',', '.')) || 0);
+  if (c === 'mois') { renderSimu(); return; }
+  simuMaj(persister);
+}
+function simuRemb(id, on){ simu().rembourse[id] = !!on; simuMaj(true); }
+function simuEp(id, val){ simu().epargne[id] = parseFloat(String(val).replace(',', '.')) || 0; simuMaj(false); }
+function simuChamp(c, lib, aide){
+  const v = simu();
+  return `<div><label class="block text-xs text-slate-400 mb-1">${lib}</label>
+    <input type="number" inputmode="decimal" step="any" value="${v[c] === 0 ? '' : v[c]}" placeholder="0"
+      oninput="simuSet('${c}',this.value,false)" onchange="simuSet('${c}',this.value,true)"
+      class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
+    ${aide ? `<p class="text-[10px] text-slate-500 mt-1">${aide}</p>` : ''}</div>`;
+}
+function renderSimu(){
+  const v = simu(), k = v.mois;
+  assurerMois(k);
+  const emprunts = S.emprunts.map(e => ({ e, st:etatEmprunt(e, k) })).filter(x => x.st.crd > 0 || x.st.actif);
+  const livrets = S.livrets.map(lv => ({ lv, solde:soldeLivret(lv, k) })).filter(x => x.solde > 0);
+  document.getElementById('tab-simu').innerHTML = `
+    <div class="fade-in grid lg:grid-cols-2 gap-4 items-start">
+      <div class="space-y-4 order-2" id="simu-res">${simuResultats()}</div>
+      <div class="space-y-4 order-1">
+        <div class="glass rounded-2xl p-5 space-y-3">
+          <h3 class="font-bold text-white">Date de l’opération</h3>
+          <p class="text-xs text-slate-400">Les crédits et livrets sont calculés à cette date, à partir de vos données.</p>
+          <input type="month" value="${k}" min="2026-01" max="2046-12" onchange="simuSet('mois',this.value)"
+                 class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+        </div>
+        <div class="glass rounded-2xl p-5 space-y-3">
+          <h3 class="font-bold text-white">Vente de votre bien</h3>
+          <div class="grid grid-cols-2 gap-3">
+            ${simuChamp('prixVente','Prix de vente (€)')}
+            ${simuChamp('fraisVentePct','Frais d’agence (%)')}
+            ${simuChamp('fraisVenteFixe','Autres frais (diagnostics…) €')}
+            ${simuChamp('iraPct','Indemnités de remboursement (% du capital)','Plafond légal : 3 % ou 6 mois d’intérêts')}
+          </div>
+          <p class="text-xs font-semibold text-slate-300 pt-1">Crédits à rembourser avec la vente</p>
+          ${emprunts.length ? emprunts.map(x => `
+            <label class="flex items-center gap-3 p-3 rounded-xl glass-soft">
+              <input type="checkbox" class="accent-menthe w-5 h-5 shrink-0" ${v.rembourse[x.e.id] !== false ? 'checked' : ''} onchange="simuRemb('${x.e.id}',this.checked)">
+              <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-white">${x.e.nom}</span>
+                <span class="block text-[11px] text-slate-400">Capital restant ${eur0(x.st.crd)} · ${eur(x.st.echeance)}/mois</span></span>
+            </label>`).join('') : '<p class="text-xs text-slate-400">Aucun crédit en cours à cette date.</p>'}
+        </div>
+        <div class="glass rounded-2xl p-5 space-y-3">
+          <h3 class="font-bold text-white">Épargne mobilisée</h3>
+          ${livrets.length ? livrets.map(x => `
+            <div class="flex items-center gap-3">
+              <span class="min-w-0 flex-1"><span class="block text-sm text-white truncate">${x.lv.nom}</span>
+                <span class="block text-[11px] text-slate-400">Disponible : ${eur0(x.solde)}</span></span>
+              <input type="number" inputmode="decimal" step="any" placeholder="0" value="${v.epargne[x.lv.id] || ''}"
+                oninput="simuEp('${x.lv.id}',this.value)" onchange="simuEp('${x.lv.id}',this.value);simuMaj(true)"
+                class="w-32 bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
+            </div>`).join('') : '<p class="text-xs text-slate-400">Aucun livret avec un solde à cette date.</p>'}
+        </div>
+        <div class="glass rounded-2xl p-5 space-y-3">
+          <h3 class="font-bold text-white">Nouvel achat</h3>
+          <div class="grid grid-cols-2 gap-3">
+            ${simuChamp('prixAchat','Prix du bien visé (€)')}
+            ${simuChamp('notairePct','Frais de notaire (%)','Environ 7,5 % ancien, 2,5 % neuf')}
+            ${simuChamp('travaux','Travaux (€)')}
+            ${simuChamp('fraisDivers','Frais de dossier, garantie… (€)')}
+            ${simuChamp('taux','Taux du prêt (%)')}
+            ${simuChamp('duree','Durée (années)')}
+            ${simuChamp('assurPct','Assurance (% par an)')}
+            ${simuChamp('endettementMax','Endettement maximum (%)','Repère bancaire : 35 %')}
+          </div>
+          ${simuChamp('revenus','Revenus mensuels du foyer (€)','Laisse vide pour reprendre les revenus du mois choisi')}
+        </div>
+        <p class="text-[11px] text-slate-500 px-1">Simulation indicative, hors fiscalité (plus-value, prêt relais, PTZ). Rien n’est modifié dans ton budget.</p>
+      </div>
+    </div>`;
+}
+
 function renderPrevi(){
   const p = S.parametres;
   const lignes = projection();
@@ -1704,6 +1918,16 @@ function ouvrirEmprunt(id){
       <div class="grid grid-cols-2 gap-3">
         ${champForm('e-assur','Assurance / mois', e ? e.assuranceMensuelle : 0, 'number')}
         ${champForm('e-jour','Jour de prélèvement', e ? e.jour : 5, 'number')}
+      </div>
+      <div class="glass-soft rounded-xl p-3 space-y-3">
+        <p class="text-[11px] text-slate-300 font-semibold">Calculer l’échéancier automatiquement</p>
+        <p class="text-[11px] text-slate-400">Renseigne le capital et le taux ci-dessus, la durée et le mois de la 1re échéance : la mensualité, la fin du prêt et le point de départ se remplissent seuls.</p>
+        <div class="grid grid-cols-2 gap-3">
+          ${champForm('e-duree','Durée (mois)', '', 'number')}
+          ${champForm('e-debut','Mois de la 1re échéance', '', 'month')}
+        </div>
+        <button type="button" onclick="calculerEmpruntForm()" class="w-full py-2.5 rounded-xl bg-menthe/15 border border-menthe/30 text-menthe text-sm font-semibold">Calculer la mensualité</button>
+        <p id="e-calc-res" class="text-[11px] text-slate-400"></p>
       </div>
       <div class="glass-soft rounded-xl p-3 space-y-3">
         <p class="text-[11px] text-slate-300 font-semibold">Point de départ du calcul</p>
@@ -2116,13 +2340,14 @@ function copier(txt){
   navigator.clipboard?.writeText(txt).then(() => toast('Code copié'))
     .catch(() => { const i = document.createElement('input'); i.value = txt; document.body.appendChild(i); i.select(); document.execCommand('copy'); i.remove(); toast('Code copié'); });
 }
-const PLUS_ONGLETS = ['emprunts','previ','params'];
+const PLUS_ONGLETS = ['emprunts','simu','previ','params'];
 function ouvrirPlus(){
   const it = (t, ico, titre, sous) => `<button onclick="fermerModal(); allerOnglet('${t}')" class="w-full flex items-center gap-3 p-3 rounded-2xl glass-soft text-left">
       <span class="h-10 w-10 rounded-xl bg-menthe/15 grid place-items-center text-menthe shrink-0"><i class="fa-solid ${ico}"></i></span>
       <span class="min-w-0"><span class="block font-semibold text-white">${titre}</span><span class="block text-xs text-slate-400">${sous}</span></span></button>`;
   ouvrirModal('Plus', `<div class="space-y-2">
     ${it('emprunts','fa-building-columns','Emprunts','Crédits, échéanciers et capital restant dû')}
+    ${it('simu','fa-house-circle-check','Simulateur d’achat immobilier','Vente, remboursement des crédits, nouvel emprunt')}
     ${it('previ','fa-chart-line','Prévisionnel 10 ans','Trajectoire du patrimoine et de la dette')}
     ${it('params','fa-sliders','Réglages et données','Sauvegarde, import, synchronisation en ligne')}
   </div>`);
@@ -2157,7 +2382,7 @@ function rendre(){
   document.getElementById('sel-annee').value = VUE.annee;
   assurerMois(cle(VUE.annee, VUE.mois));
   ({ dashboard:renderDashboard, saisie:renderSaisie, emprunts:renderEmprunts,
-     epargne:renderEpargne, previ:renderPrevi, params:renderParams, suivi:renderSuivi })[VUE.onglet]();
+     epargne:renderEpargne, simu:renderSimu, previ:renderPrevi, params:renderParams, suivi:renderSuivi })[VUE.onglet]();
   ajusterLibelles();
   const aj = moisActuel();
   document.getElementById('btn-today').classList.toggle('hidden', aj.annee === VUE.annee && aj.mois === VUE.mois);
@@ -2242,7 +2467,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-e';
+const APP_VERSION = '2026-12-05-f';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

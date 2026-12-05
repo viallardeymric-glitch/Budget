@@ -179,6 +179,16 @@
       Ouvrir le budget
     </button>
 
+    <div class="mt-6 glass-soft rounded-xl p-4">
+      <label class="block text-sm text-slate-300 mb-2" for="input-lien"><i class="fa-solid fa-link mr-1.5"></i>Nouvel appareil ? Colle ton lien de connexion</label>
+      <div class="flex gap-2">
+        <input id="input-lien" placeholder="https://…#c=…" spellcheck="false" autocapitalize="off" autocorrect="off"
+               class="flex-1 min-w-0 bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+        <button id="btn-lien" class="px-4 rounded-xl bg-azur/15 border border-azur/30 text-azur text-sm font-semibold">Valider</button>
+      </div>
+      <p class="text-[11px] text-slate-500 mt-2">Le lien se copie dans Plus → Réglages. Une seule fois par appareil : ensuite l’application s’ouvre directement.</p>
+    </div>
+
     <details class="mt-6 group">
       <summary class="cursor-pointer text-sm text-slate-400 hover:text-slate-200 select-none">
         <i class="fa-solid fa-cloud mr-1.5"></i> Synchroniser entre appareils (Firebase Firestore)
@@ -1509,6 +1519,17 @@ function renderParams(){
   document.getElementById('tab-params').innerHTML = `
     <div class="fade-in space-y-4">
       <div class="glass rounded-2xl p-5">
+        <h3 class="font-bold text-white mb-1"><i class="fa-solid fa-link mr-2 text-azur"></i>Connexion automatique</h3>
+        <p class="text-xs text-slate-400 mb-3">Cet appareil s’ouvre directement sur ton budget, sans code. Pour un autre appareil (iPhone, iPad, ordinateur),
+          copie le lien ci-dessous et colle-le une seule fois sur son écran de connexion.</p>
+        <div class="grid sm:grid-cols-2 gap-2">
+          <button onclick="copierLienConnexion()" class="py-3 rounded-xl bg-azur/15 border border-azur/30 text-azur font-semibold text-sm"><i class="fa-regular fa-copy mr-1.5"></i>Copier le lien de connexion</button>
+          <button onclick="deconnecter()" class="py-3 rounded-xl glass-soft text-slate-300 font-semibold text-sm"><i class="fa-solid fa-right-from-bracket mr-1.5"></i>Déconnecter cet appareil</button>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-2">Le lien contient ton code foyer et la configuration Firestore : garde-le pour toi, comme un mot de passe.</p>
+      </div>
+
+      <div class="glass rounded-2xl p-5">
         <h3 class="font-bold text-white mb-3">Code foyer</h3>
         <div class="flex gap-2">
           <input id="p-code" value="${S.codeFoyer}" class="flex-1 bg-nuit-700 border border-white/10 rounded-xl px-4 py-3 font-semibold text-white">
@@ -2150,6 +2171,13 @@ function deplacer(n){
     document.getElementById('input-code').value = 'FOYER-' + bloc() + '-' + bloc() + '-' + bloc();
   };
   document.getElementById('btn-start').onclick = demarrer;
+  document.getElementById('btn-lien').onclick = () => {
+    const msg = document.getElementById('login-msg');
+    try{
+      if (!appliquerLien(document.getElementById('input-lien').value)) throw new Error('code introuvable dans le lien');
+      demarrer();
+    }catch(e){ msg.innerHTML = '<span class="text-corail">Lien illisible : ' + e.message + '</span>'; }
+  };
   document.getElementById('input-code').addEventListener('keydown', e => { if (e.key === 'Enter') demarrer(); });
 
   // Reconnexion automatique si une configuration Firebase a déjà été saisie
@@ -2164,6 +2192,7 @@ function demarrer(){
   const code = (document.getElementById('input-code').value || '').trim().toUpperCase();
   if (code.length < 8){ document.getElementById('login-msg').innerHTML = '<span class="text-corail">Choisissez un code d’au moins 8 caractères.</span>'; return; }
   localStorage.setItem('budget-foyer::dernier', code);
+  localStorage.removeItem('budget-foyer::deconnecte');
 
   const local = lireLocal(code);
   etatNeuf = !local;                                     // rien en local : la base, si elle existe, fait foi
@@ -2185,12 +2214,49 @@ function demarrer(){
   allerOnglet(VUE.onglet || 'dashboard');
   sauverLocal();
 }
+/* ---------- Connexion automatique ---------- */
+function genererLien(){
+  const cfg = localStorage.getItem('budget-foyer::firebase');
+  let h = '#c=' + encodeURIComponent(S.codeFoyer);
+  if (cfg) h += '&f=' + encodeURIComponent(btoa(unescape(encodeURIComponent(cfg))));
+  return location.origin + location.pathname + h;
+}
+function copierLienConnexion(){ copier(genererLien()); }
+function appliquerLien(txt){
+  const i = String(txt).indexOf('#');
+  const h = new URLSearchParams(i >= 0 ? String(txt).slice(i + 1) : String(txt).trim());
+  const c = h.get('c'), f = h.get('f');
+  if (!c) return false;
+  if (f){
+    const cfg = decodeURIComponent(escape(atob(f)));
+    connecterFirebase(cfg);
+    document.getElementById('input-fb').value = cfg;
+  }
+  document.getElementById('input-code').value = c;
+  return true;
+}
+function deconnecter(){
+  if (!confirm('Déconnecter cet appareil ? Les données restent dans le cloud ; il faudra recoller le lien ou le code.')) return;
+  localStorage.setItem('budget-foyer::deconnecte', '1');
+  location.reload();
+}
+function demarrageAuto(){
+  try{
+    if (location.hash.indexOf('c=') >= 0 && appliquerLien(location.hash)){
+      history.replaceState(null, '', location.pathname + location.search);
+      demarrer(); return;
+    }
+  }catch(e){ document.getElementById('login-msg').innerHTML = '<span class="text-corail">Lien illisible : ' + e.message + '</span>'; return; }
+  if (localStorage.getItem('budget-foyer::deconnecte')) return;
+  if (localStorage.getItem('budget-foyer::dernier')) demarrer();
+}
 /* Si l'application reste ouverte d'un mois sur l'autre, elle suit le calendrier */
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !S || !moisDuJour) return;
   const a = moisActuel(), k = cle(a.annee, a.mois);
   if (k !== moisDuJour){ moisDuJour = k; VUE.annee = a.annee; VUE.mois = a.mois; assurerMois(k); sauver(); }
 });
+demarrageAuto();
 </script>
 </body>
 </html>

@@ -1839,29 +1839,46 @@ function simuCoche(c, lib, aide){
     <span class="min-w-0"><span class="block text-sm font-semibold text-white">${lib}</span>${aide ? `<span class="block text-[11px] text-slate-400">${aide}</span>` : ''}</span></label>`;
 }
 /* ---------- Simulations enregistrées (widgets) ---------- */
+let SIMU_OUVERTE = false, SIMU_NOM = '';
 function simusSauvees(){ if (!S.simusSauvees) S.simusSauvees = []; return S.simusSauvees; }
-function simuEnregistrer(nouveau){
-  const v = simu(), liste = simusSauvees();
-  const actif = liste.find(x => x.id === S.simuActive);
-  if (actif && !nouveau){
-    actif.v = JSON.parse(JSON.stringify(v)); actif.maj = Date.now();
+function simuActive(){ return simusSauvees().find(x => x.id === S.simuActive); }
+function simuNomSaisi(){ const el = document.getElementById('simu-nom'); return el ? el.value.trim() : ''; }
+function simuNom(val){ const a = simuActive(); if (a){ if (val.trim()) a.nom = val; } else SIMU_NOM = val; }
+function simuNomFin(){ const a = simuActive(); if (a && !a.nom.trim()) a.nom = 'Simulation'; S.majLe = Date.now(); sauver(); }
+function simuEnregistrer(copie){
+  const v = simu(), liste = simusSauvees(), actif = simuActive();
+  const saisi = simuNomSaisi();
+  if (actif && !copie){
+    actif.v = JSON.parse(JSON.stringify(v)); actif.maj = Date.now(); if (saisi) actif.nom = saisi;
     toast('Simulation « ' + actif.nom + ' » mise à jour');
   } else {
-    const nom = (prompt('Nom de la simulation', 'Simulation ' + (liste.length + 1)) || '').trim();
-    if (!nom) return;
+    const nom = (copie && actif ? ((saisi || actif.nom) + ' (copie)') : (saisi || 'Simulation ' + (liste.length + 1)));
     const id = uid();
     liste.push({ id, nom, v:JSON.parse(JSON.stringify(v)), maj:Date.now() });
-    S.simuActive = id; toast('Simulation enregistrée');
+    S.simuActive = id; SIMU_NOM = ''; toast('Simulation enregistrée');
   }
   S.majLe = Date.now(); sauver(); renderSimu();
 }
 function simuOuvrir(id){
   const sv = simusSauvees().find(x => x.id === id); if (!sv) return;
-  S.simuImmo = JSON.parse(JSON.stringify(sv.v)); S.simuActive = id;
+  S.simuImmo = JSON.parse(JSON.stringify(sv.v)); S.simuActive = id; SIMU_OUVERTE = true;
   S.majLe = Date.now(); sauver(); renderSimu(); window.scrollTo({ top:0, behavior:'smooth' });
 }
 function simuNouvelle(){
-  S.simuImmo = null; S.simuActive = null; S.majLe = Date.now(); sauver(); renderSimu();
+  S.simuImmo = null; S.simuActive = null; SIMU_NOM = ''; SIMU_OUVERTE = true;
+  S.majLe = Date.now(); sauver(); renderSimu(); window.scrollTo({ top:0, behavior:'smooth' });
+}
+function simuModifiee(){
+  const a = simuActive(), cur = simu();
+  if (a) return JSON.stringify(a.v) !== JSON.stringify(cur);
+  const def = JSON.parse(JSON.stringify(SIMU_DEFAUT)); def.mois = cur.mois;
+  return JSON.stringify(def) !== JSON.stringify(cur);
+}
+function simuFermer(){
+  if (simuModifiee() && !confirm('Fermer sans enregistrer les modifications ?')) return;
+  SIMU_OUVERTE = false;
+  if (!simuActive()){ S.simuImmo = null; SIMU_NOM = ''; }
+  renderSimu(); window.scrollTo({ top:0, behavior:'smooth' });
 }
 function simuRenommer(id){
   const sv = simusSauvees().find(x => x.id === id); if (!sv) return;
@@ -1872,55 +1889,67 @@ function simuSupprimer(id){
   const sv = simusSauvees().find(x => x.id === id); if (!sv) return;
   if (!confirm('Supprimer la simulation « ' + sv.nom + ' » ?')) return;
   S.simusSauvees = simusSauvees().filter(x => x.id !== id);
-  if (S.simuActive === id) S.simuActive = null;
+  if (S.simuActive === id){ S.simuActive = null; S.simuImmo = null; SIMU_OUVERTE = false; }
   S.majLe = Date.now(); sauver(); renderSimu();
 }
 function simuWidgets(){
-  const liste = simusSauvees(), cur = JSON.stringify(simu());
+  const liste = simusSauvees();
   const cartes = liste.map(sv => {
     let r; try { const vv = JSON.parse(JSON.stringify(sv.v)); Object.keys(SIMU_DEFAUT).forEach(c => { if (vv[c] === undefined) vv[c] = SIMU_DEFAUT[c]; }); r = simuCalcul(vv); } catch(e){ return ''; }
-    const actif = sv.id === S.simuActive, modif = actif && JSON.stringify(sv.v) !== cur;
     const pt = r.endettement <= sv.v.endettementMax ? 'bg-menthe' : r.endettement <= 40 ? 'bg-ambre' : 'bg-corail';
     const ligne = (l, val, c) => `<div class="flex justify-between gap-2 text-xs py-0.5"><span class="text-slate-400">${l}</span><span class="num font-semibold ${c || 'text-white'}">${val}</span></div>`;
-    return `<div class="glass rounded-2xl p-4 w-60 shrink-0 snap-start ${actif ? 'ring-2 ring-menthe/50' : ''}">
+    return `<div class="glass rounded-2xl p-4 w-60 shrink-0 snap-start">
       <button onclick="simuOuvrir('${sv.id}')" class="block w-full text-left">
         <div class="flex items-center gap-2 mb-2"><span class="h-2.5 w-2.5 rounded-full ${pt} shrink-0"></span>
           <span class="font-bold text-white truncate">${sv.nom.replace(/</g,'&lt;')}</span></div>
+        ${sv.v.louerActuel ? ligne('Bien actuel', 'Loué ' + eur0(sv.v.loyerAct) + '/mois', 'text-menthe') : ligne('Prix de vente', eur0(sv.v.prixVente), 'text-menthe')}
+        ${sv.v.louerActuel ? '' : ligne('Net après vente', eur0(r.produitNet), r.produitNet >= 0 ? 'text-menthe' : 'text-corail')}
         ${ligne('Bien visé', eur0(sv.v.prixAchat))}
-        ${ligne('Après la vente', eur0(r.produitNet), r.produitNet >= 0 ? 'text-menthe' : 'text-corail')}
         ${ligne('À emprunter', eur0(r.aEmprunter), r.aEmprunter ? 'text-ambre' : 'text-menthe')}
         ${ligne('Mensualité', eur(r.nouvelleRef))}
         ${ligne('Endettement', r.endettement.toLocaleString('fr-FR') + ' %')}
         ${ligne('Reste / mois', eur0(r.resteApres), r.resteApres >= 0 ? 'text-menthe' : 'text-corail')}
       </button>
-      ${modif ? '<p class="text-[10px] text-ambre mt-1">Modifications non enregistrées</p>' : ''}
       <div class="flex gap-2 mt-2 pt-2 border-t border-white/5">
-        <button onclick="simuOuvrir('${sv.id}')" class="flex-1 text-xs font-semibold text-menthe py-1">${actif ? 'Ouverte' : 'Ouvrir'}</button>
+        <button onclick="simuOuvrir('${sv.id}')" class="flex-1 text-xs font-semibold text-menthe py-1">Ouvrir</button>
         <button onclick="simuRenommer('${sv.id}')" class="text-xs text-slate-400 px-2 py-1" aria-label="Renommer"><i class="fa-solid fa-pen"></i></button>
         <button onclick="simuSupprimer('${sv.id}')" class="text-xs text-corail px-2 py-1" aria-label="Supprimer"><i class="fa-solid fa-trash"></i></button>
       </div></div>`;
   }).join('');
-  const actifNom = (liste.find(x => x.id === S.simuActive) || {}).nom;
-  return `<div class="mb-4 space-y-3">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="font-bold text-white whitespace-nowrap">Mes simulations</h3>
-      <div class="flex flex-wrap gap-2">
-        ${actifNom ? '<button onclick="simuNouvelle()" class="h-9 px-3 rounded-xl glass-soft text-xs font-semibold text-slate-300">Nouvelle</button>' : ''}
-        ${actifNom ? '<button onclick="simuEnregistrer(true)" class="h-9 px-3 rounded-xl glass-soft text-xs font-semibold text-slate-300">Copier</button>' : ''}
-        <button onclick="simuEnregistrer(false)" class="h-9 px-3 rounded-xl bg-menthe/15 border border-menthe/30 text-menthe text-xs font-semibold">${actifNom ? 'Mettre à jour' : 'Enregistrer'}</button>
-      </div>
+  return `<div class="space-y-3">
+    <h3 class="font-bold text-white">Simulateur d’achat immobilier</h3>
+    <div class="flex gap-3 overflow-x-auto snap-x pb-1 -mx-1 px-1">
+      <button onclick="simuNouvelle()" class="w-44 shrink-0 snap-start rounded-2xl border-2 border-dashed border-menthe/40 bg-menthe/5 p-4 grid place-items-center text-center min-h-[200px]">
+        <span><span class="block text-3xl text-menthe leading-none mb-2">+</span><span class="block font-bold text-menthe">Nouvelle simulation</span></span>
+      </button>
+      ${cartes}
     </div>
-    ${liste.length ? `<div class="flex gap-3 overflow-x-auto snap-x pb-1 -mx-1 px-1">${cartes}</div>
-      <p class="text-[10px] text-slate-500">Les chiffres des cartes se recalculent avec vos données actuelles (crédits, livrets, revenus).</p>`
-      : '<p class="text-xs text-slate-400">Règle une simulation puis enregistre-la : elle apparaît ici sous forme de carte, et tu peux en garder plusieurs pour les comparer.</p>'}
+    <p class="text-[10px] text-slate-500">${liste.length ? 'Touche une carte pour ouvrir le détail. Les chiffres se recalculent avec tes données actuelles (crédits, livrets, revenus).' : 'Crée une simulation, règle-la puis enregistre-la : elle apparaît ici sous forme de carte.'}</p>
+  </div>`;
+}
+function simuEntete(){
+  const a = simuActive(), modif = simuModifiee();
+  return `<div class="glass rounded-2xl p-4 mb-4 space-y-3">
+    <div class="flex items-center gap-2">
+      <button onclick="simuFermer()" class="h-10 px-3 rounded-xl glass-soft text-xs font-semibold text-slate-300 shrink-0"><i class="fa-solid fa-chevron-left mr-1"></i>Retour</button>
+      <input id="simu-nom" type="text" value="${(a ? a.nom : SIMU_NOM).replace(/"/g,'&quot;')}" placeholder="Nom de la simulation"
+        oninput="simuNom(this.value)" onchange="simuNom(this.value);simuNomFin()"
+        class="min-w-0 flex-1 bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm font-bold">
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button onclick="simuEnregistrer(false)" class="h-9 px-4 rounded-xl bg-menthe/15 border border-menthe/30 text-menthe text-xs font-semibold">${a ? 'Mettre à jour' : 'Enregistrer'}</button>
+      ${a ? '<button onclick="simuEnregistrer(true)" class="h-9 px-3 rounded-xl glass-soft text-xs font-semibold text-slate-300">Copier</button>' : ''}
+      <span class="text-[11px] ${modif ? 'text-ambre' : 'text-slate-500'}">${a ? (modif ? 'Modifications non enregistrées' : 'Enregistrée') : 'Pas encore enregistrée'}</span>
+    </div>
   </div>`;
 }
 function renderSimu(){
+  if (!SIMU_OUVERTE){ document.getElementById('tab-simu').innerHTML = '<div class="fade-in">' + simuWidgets() + '</div>'; return; }
   const v = simu(), k = v.mois;
   assurerMois(k);
   const emprunts = S.emprunts.map(e => ({ e, st:etatEmprunt(e, k) })).filter(x => x.st.crd > 0 || x.st.actif);
   const livrets = S.livrets.map(lv => ({ lv, solde:soldeLivret(lv, k) })).filter(x => x.solde > 0);
-  document.getElementById('tab-simu').innerHTML = simuWidgets() + `
+  document.getElementById('tab-simu').innerHTML = simuEntete() + `
     <div class="fade-in grid lg:grid-cols-2 gap-4 items-start">
       <div class="space-y-4 order-2" id="simu-res">${simuResultats()}</div>
       <div class="space-y-4 order-1">
@@ -2768,6 +2797,7 @@ function ouvrirPlus(){
   </div>`);
 }
 function allerOnglet(t){
+  if (t === 'simu' && VUE.onglet !== 'simu') SIMU_OUVERTE = false;
   VUE.onglet = t;
   document.querySelectorAll('.navbtn').forEach(b => b.classList.toggle('nav-on', b.dataset.tab === t || (b.dataset.tab === 'plus' && PLUS_ONGLETS.includes(t))));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + t));
@@ -2882,7 +2912,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-n';
+const APP_VERSION = '2026-12-05-o';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

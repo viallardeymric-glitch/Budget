@@ -538,6 +538,7 @@ function soldeLivret(lv, k){
   if (lv.debut && k < debut) return 0;                       // compte pas encore ouvert
   const mvt = c => S.ajustements.filter(a => a.livretId === lv.id && a.mois === c).reduce((t,a) => t + (+a.montant || 0), 0);
   let s = (+lv.soldeBase || 0) + mvt(debut);
+  if (lv.debut && !lv.debutInclus) s += virementDuMois(lv, debut);   // compte ouvert : le virement du mois de départ compte
   const i = (+lv.taux || 0) / 1200;                          // intérêts mensuels sur le solde courant (indicatif)
   for (let c = addMois(debut, 1), g = 0; c <= k && g++ < 900; c = addMois(c, 1)){
     s = s * (1 + i) + virementDuMois(lv, c) + mvt(c);
@@ -1691,7 +1692,7 @@ function ouvrirLivret(id, sectionDefaut){
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Solde du compte à ce mois</label>
+          <label class="block text-xs text-slate-400 mb-1">${l && (!l.debut || l.debutInclus) ? 'Solde au mois de départ (virement du mois inclus)' : 'Solde à l’ouverture (avant le 1ᵉʳ virement)'}</label>
           <input id="l-solde" type="number" step="0.01" value="${l ? l.soldeBase : 0}" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
         </div>
         <div>
@@ -1722,6 +1723,7 @@ function validerLivret(id){
     nom, section: document.getElementById('l-sec').value,
     banque: (document.getElementById('l-banque').value || '').trim(),
     debut: document.getElementById('l-debut').value || cle(VUE.annee, VUE.mois),
+    debutInclus: id ? !!(S.livrets.find(x => x.id === id).debutInclus || !S.livrets.find(x => x.id === id).debut) : false,
     soldeBase: r2(document.getElementById('l-solde').value),
     virementAuto: r2(document.getElementById('l-vir').value),
     taux: parseFloat(document.getElementById('l-taux').value) || 0

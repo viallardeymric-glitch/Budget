@@ -1850,7 +1850,7 @@ function simuEnregistrer(copie){
   const saisi = simuNomSaisi();
   if (actif && !copie){
     actif.v = JSON.parse(JSON.stringify(v)); actif.maj = Date.now(); if (saisi) actif.nom = saisi;
-    toast('Simulation « ' + actif.nom + ' » mise à jour');
+    toast('Simulation « ' + actif.nom + ' » enregistrée');
   } else {
     const nom = (copie && actif ? ((saisi || actif.nom) + ' (copie)') : (saisi || 'Simulation ' + (liste.length + 1)));
     const id = uid();
@@ -1937,8 +1937,8 @@ function simuEntete(){
         class="min-w-0 flex-1 bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm font-bold">
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <button onclick="simuEnregistrer(false)" class="h-9 px-4 rounded-xl bg-menthe/15 border border-menthe/30 text-menthe text-xs font-semibold">${a ? 'Mettre à jour' : 'Enregistrer'}</button>
-      ${a ? '<button onclick="simuEnregistrer(true)" class="h-9 px-3 rounded-xl glass-soft text-xs font-semibold text-slate-300">Copier</button>' : ''}
+      <button onclick="simuEnregistrer(false)" class="h-9 px-4 rounded-xl bg-menthe/15 border border-menthe/30 text-menthe text-xs font-semibold">Enregistrer</button>
+      ${a ? '<button onclick="simuEnregistrer(true)" class="h-9 px-3 rounded-xl glass-soft text-xs font-semibold text-slate-300">Enregistrer une copie</button>' : ''}
       <span class="text-[11px] ${modif ? 'text-ambre' : 'text-slate-500'}">${a ? (modif ? 'Modifications non enregistrées' : 'Enregistrée') : 'Pas encore enregistrée'}</span>
     </div>
   </div>`;
@@ -2912,7 +2912,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-o';
+const APP_VERSION = '2026-12-05-p';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })

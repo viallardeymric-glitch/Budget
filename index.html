@@ -448,9 +448,11 @@ function montantReconduit(l, k){
   return arretee ? 0 : yoy;
 }
 
+/* Fréquence d'un revenu : 'mensuel' (chaque mois), 'annuel' (revient au même mois l'an prochain), 'unique' */
+const freqRevenu = l => l.freq || (l.recurrent === false ? 'annuel' : 'mensuel');
 function clonerMois(src, k){
   const m = { cle:k, soldeCompte:null, soldeManuel:false, revenus:[], charges:[] };
-  src.revenus.filter(l => l.recurrent !== false)
+  src.revenus.filter(l => freqRevenu(l) === 'mensuel')
              .forEach(l => m.revenus.push({ ...l, id:uid() }));
   src.charges.filter(l => l.categorie !== 'variable').forEach(l => {
     const n = { ...l, id:uid() };
@@ -467,8 +469,8 @@ function clonerMois(src, k){
   // on les reprend sur le même mois de l'année précédente s'il a été saisi.
   const anPasse = S.mois[addMois(k, -12)];
   if (anPasse){
-    anPasse.revenus.filter(l => l.recurrent === false).forEach(l => m.revenus.push({ ...l, id:uid() }));
-    anPasse.charges.filter(l => l.categorie === 'variable').forEach(l => m.charges.push({ ...l, id:uid() }));
+    anPasse.revenus.filter(l => freqRevenu(l) === 'annuel').forEach(l => m.revenus.push({ ...l, id:uid() }));
+    anPasse.charges.filter(l => l.categorie === 'variable' && l.annuel === true).forEach(l => m.charges.push({ ...l, id:uid() }));
   }
 
   m.soldeCompte = r2(soldeFin(src));                               // valeur de repli ; le solde de départ suit automatiquement le mois précédent
@@ -524,12 +526,22 @@ const soldeFin     = m => r2(soldeDepart(m) + resteMois(m));
    8. ÉPARGNE — solde d'un livret au mois sélectionné
       solde = base (janv. 2026) + virements automatiques écoulés + ajustements + intérêts
    ========================================================================================== */
+/* Virement d'un livret pour un mois donné : montant de la ligne liée du budget si elle existe
+   (l'historique reste donc exact quand le virement change), sinon le virement automatique du support. */
+function virementDuMois(lv, c){
+  const m = S.mois[c];
+  const liees = m ? m.charges.filter(l => l.livretId === lv.id) : [];
+  return liees.length ? liees.reduce((t,l) => t + (+l.montant || 0), 0) : (+lv.virementAuto || 0);
+}
 function soldeLivret(lv, k){
-  const n = Math.max(0, diffMois(S.moisReference, k));
-  let s = (+lv.soldeBase || 0) + n * (+lv.virementAuto || 0);
-  S.ajustements.filter(a => a.livretId === lv.id && a.mois <= k && a.mois >= S.moisReference)
-               .forEach(a => s += (+a.montant || 0));
-  if (lv.taux > 0) s += (+lv.soldeBase || 0) * (lv.taux / 100) * (n / 12);   // intérêts simples indicatifs
+  const debut = lv.debut || S.moisReference;
+  if (lv.debut && k < debut) return 0;                       // compte pas encore ouvert
+  const mvt = c => S.ajustements.filter(a => a.livretId === lv.id && a.mois === c).reduce((t,a) => t + (+a.montant || 0), 0);
+  let s = (+lv.soldeBase || 0) + mvt(debut);
+  const i = (+lv.taux || 0) / 1200;                          // intérêts mensuels sur le solde courant (indicatif)
+  for (let c = addMois(debut, 1), g = 0; c <= k && g++ < 900; c = addMois(c, 1)){
+    s = s * (1 + i) + virementDuMois(lv, c) + mvt(c);
+  }
   return r2(s);
 }
 const SECTIONS_DEFAUT = [
@@ -812,9 +824,12 @@ function ligneHTML(k, type, l){
           ${S.livrets.map(x => `<option value="${x.id}" ${x.id === l.livretId ? 'selected' : ''}>${x.nom}${x.banque ? ' · ' + x.banque : ''}</option>`).join('')}
           <option value="__nouveau">+ Nouveau compte…</option>
         </select></div>` : (l.livretId ? `<div class="text-[10px] text-pink-400 mt-0.5"><i class="fa-solid fa-arrow-right-arrow-left mr-1"></i>Alimente ${(S.livrets.find(x=>x.id===l.livretId)||{}).nom||''}</div>` : '')}
-      ${type === 'revenu' ? `<button onclick="basculerRecurrent('${l.id}')" title="Reconduire ou non sur les mois suivants"
-          class="mt-1 text-[10px] px-2 py-0.5 rounded-full ${l.recurrent !== false ? 'bg-menthe/15 text-menthe' : 'bg-white/5 text-slate-400'}">
-          <i class="fa-solid ${l.recurrent !== false ? 'fa-rotate' : 'fa-1'} mr-1"></i>${l.recurrent !== false ? 'Chaque mois' : 'Ce mois seulement'}</button>` : ''}
+      ${type === 'revenu' ? (() => { const f = freqRevenu(l); return `<button onclick="basculerRecurrent('${l.id}')" title="Toucher pour changer : chaque mois, chaque année ou une seule fois"
+          class="mt-1 text-[10px] px-2 py-0.5 rounded-full ${f === 'mensuel' ? 'bg-menthe/15 text-menthe' : 'bg-white/5 text-slate-400'}">
+          <i class="fa-solid ${f === 'mensuel' ? 'fa-rotate' : f === 'annuel' ? 'fa-calendar-day' : 'fa-1'} mr-1"></i>${f === 'mensuel' ? 'Chaque mois' : f === 'annuel' ? 'Chaque année (ce mois)' : 'Une seule fois'}</button>`; })() : ''}
+      ${l.categorie === 'variable' ? `<button onclick="basculerAnnuelCharge('${l.id}')" title="Toucher pour changer : une seule fois ou chaque année"
+          class="mt-1 text-[10px] px-2 py-0.5 rounded-full ${l.annuel ? 'bg-menthe/15 text-menthe' : 'bg-white/5 text-slate-400'}">
+          <i class="fa-solid ${l.annuel ? 'fa-calendar-day' : 'fa-1'} mr-1"></i>${l.annuel ? 'Revient chaque année' : 'Une seule fois'}</button>` : ''}
     </td>
     <td class="py-2 text-right">
       <input type="number" step="0.01" value="${l.montant}" onchange="majLigne('${type}','${l.id}','montant',this.value)" class="cell-input num">
@@ -855,7 +870,7 @@ function renderSaisie(){
       <div class="glass rounded-2xl p-4 sm:p-5">
         <h3 class="font-bold text-white mb-3"><i class="fa-solid fa-bolt text-ambre mr-2"></i>Ajout rapide</h3>
         <div class="grid sm:grid-cols-12 gap-2">
-          <select id="qa-type" class="sm:col-span-3 bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+          <select id="qa-type" onchange="document.getElementById('qa-futur').checked = this.value !== 'variable'" class="sm:col-span-3 bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
             <option value="revenu">Revenu</option>
             <option value="fixe">Charge fixe</option>
             <option value="abo">Abonnement</option>
@@ -1154,6 +1169,12 @@ function baseAnnuelle(annee){
   return { rev:rev*f, horsCredit:horsCredit*f, ponctuel:ponctuel*f, epargneVir:epargneVir*f, moisConnus };
 }
 
+/* Taux moyen des livrets pondéré par leur solde (sert quand aucun rendement n'est saisi) */
+function tauxMoyenLivrets(k){
+  let tot = 0, pond = 0;
+  S.livrets.forEach(l => { const v = soldeLivret(l, k); if (v > 0){ tot += v; pond += v * (+l.taux || 0); } });
+  return tot > 0 ? pond / tot : 0;
+}
 function projection(){
   const p = S.parametres;
   const depart = 2026, fin = Math.max(depart, p.horizon);
@@ -1204,7 +1225,13 @@ function projection(){
     tresorerie = r2(tresorerie + reste);
 
     const kFin = cle(a, 12);
-    const livrets = totalEpargne(kFin);
+    let livrets;
+    if (saisi) livrets = totalEpargne(kFin);
+    else {
+      // années projetées : épargne précédente capitalisée + virements de l'année
+      const tx = p.rendement > 0 ? p.rendement : tauxMoyenLivrets(cle(derniereAnnee, 12));
+      livrets = r2((res.length ? res[res.length-1].livrets : 0) * (1 + tx/100) + epargneVir);
+    }
     const crd = r2(S.emprunts.reduce((s,e) => s + etatEmprunt(e,kFin).crd, 0));
 
     res.push({ annee:a, saisi, revenus:r2(rev), charges:r2(chg), ponctuel:r2(ponctuel),
@@ -1239,7 +1266,7 @@ function renderPrevi(){
         <div class="grid sm:grid-cols-4 gap-3">
           ${champParam('Croissance des revenus (%/an)','croissanceRevenus',p.croissanceRevenus)}
           ${champParam('Inflation des charges (%/an)','inflation',p.inflation)}
-          ${champParam('Rendement épargne (%/an)','rendement',p.rendement)}
+          ${champParam('Rendement épargne (%/an) — 0 : taux des livrets','rendement',p.rendement)}
           ${champParam('Horizon (année)','horizon',p.horizon,1)}
         </div>
         <p class="text-[11px] text-slate-500 mt-3">
@@ -1423,11 +1450,28 @@ function majParam(c, v){
   sauver();
 }
 
+/* Mêmes lignes (libellé + catégorie) sur les mois suivants déjà créés */
+function lignesSuivantes(type, l, valeurChamp, champ){
+  const k = cle(VUE.annee, VUE.mois), res = [];
+  if (l.categorie === 'variable' || l.empruntIds) return res;
+  Object.keys(S.mois).filter(c => c > k).forEach(c => {
+    const arr = type === 'revenu' ? S.mois[c].revenus : S.mois[c].charges;
+    arr.filter(x => x.libelle === l.libelle && x.categorie === l.categorie && !x.empruntIds
+                 && (champ ? x[champ] === valeurChamp : true)).forEach(x => res.push(x));
+  });
+  return res;
+}
 function majLigne(type, id, champ, valeur){
   const m = moisCourant();
   const arr = type === 'revenu' ? m.revenus : m.charges;
   const l = arr.find(x => x.id === id); if (!l) return;
+  const ancien = l[champ], ancienLibelle = l.libelle;
   l[champ] = (champ === 'montant') ? r2(valeur) : valeur;
+  // Propagation aux mois suivants déjà créés, uniquement là où la valeur n'avait pas été changée à la main
+  if ((champ === 'montant' || champ === 'libelle') && !l.livretId && l[champ] !== ancien){
+    const modele = { ...l, libelle: champ === 'libelle' ? ancienLibelle : l.libelle };
+    lignesSuivantes(type, modele, ancien, champ).forEach(x => { x[champ] = l[champ]; });
+  }
   // Un virement modifié met à jour le support d'épargne et les mois suivants
   if (champ === 'montant' && l.livretId){
     const lv = S.livrets.find(x => x.id === l.livretId);
@@ -1533,14 +1577,35 @@ function supprimerEmprunt(id){
 
 function basculerRecurrent(id){
   const l = moisCourant().revenus.find(x => x.id === id); if (!l) return;
-  l.recurrent = (l.recurrent === false);
-  sauver(); toast(l.recurrent ? 'Reconduit chaque mois' : 'Limité à ce mois');
+  const suite = { mensuel:'annuel', annuel:'unique', unique:'mensuel' };
+  l.freq = suite[freqRevenu(l)];
+  l.recurrent = (l.freq === 'mensuel');
+  sauver(); toast({ mensuel:'Reconduit chaque mois', annuel:'Reviendra chaque année à ce mois', unique:'Une seule fois' }[l.freq]);
 }
-function supprimerLigne(type, id){
+function basculerAnnuelCharge(id){
+  const l = moisCourant().charges.find(x => x.id === id); if (!l) return;
+  l.annuel = !l.annuel;
+  sauver(); toast(l.annuel ? 'Reviendra chaque année à ce mois' : 'Une seule fois');
+}
+function supprimerLigne(type, id, suivants){
   const m = moisCourant();
+  const l = (type === 'revenu' ? m.revenus : m.charges).find(x => x.id === id); if (!l) return;
+  if (suivants === undefined && lignesSuivantes(type, l).length){
+    ouvrirModal('Supprimer « ' + (l.libelle || 'cette ligne') + ' »', `
+      <div class="space-y-2">
+        <p class="text-sm text-slate-300">Cette ligne existe aussi sur les mois suivants.</p>
+        <button onclick="fermerModal(); supprimerLigne('${type}','${id}',true)" class="w-full py-3 rounded-xl bg-corail text-white font-bold">Ce mois et les suivants</button>
+        <button onclick="fermerModal(); supprimerLigne('${type}','${id}',false)" class="w-full py-3 rounded-xl glass-soft text-sm text-slate-200">Ce mois seulement</button>
+      </div>`);
+    return;
+  }
+  if (suivants) lignesSuivantes(type, l).forEach(x => {
+    if (type === 'revenu'){ Object.keys(S.mois).forEach(c => { S.mois[c].revenus = S.mois[c].revenus.filter(y => y !== x); }); }
+    else Object.keys(S.mois).forEach(c => { S.mois[c].charges = S.mois[c].charges.filter(y => y !== x); });
+  });
   if (type === 'revenu') m.revenus = m.revenus.filter(x => x.id !== id);
   else m.charges = m.charges.filter(x => x.id !== id);
-  sauver(); toast('Ligne supprimée');
+  sauver(); toast(suivants ? 'Ligne supprimée (ce mois et suivants)' : 'Ligne supprimée');
 }
 function propagerVirement(livretId, montant){
   const k = cle(VUE.annee, VUE.mois);
@@ -1569,7 +1634,7 @@ function ouvrirAjout(cat){
         </select>
       </div>` : ''}
       <label class="flex items-center gap-2 text-xs text-slate-400">
-        <input type="checkbox" id="f-futur" class="accent-menthe w-4 h-4"> Reporter sur les mois suivants déjà créés
+        <input type="checkbox" id="f-futur" class="accent-menthe w-4 h-4" ${cat === 'variable' ? '' : 'checked'}> Reporter sur les mois suivants déjà créés
       </label>
       <button onclick="validerAjout('${cat}')" class="w-full py-3 rounded-xl bg-menthe text-nuit-900 font-bold">Ajouter</button>
     </div>`);
@@ -1625,10 +1690,14 @@ function ouvrirLivret(id, sectionDefaut){
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Solde de référence (01/2026)</label>
+          <label class="block text-xs text-slate-400 mb-1">Solde du compte à ce mois</label>
           <input id="l-solde" type="number" step="0.01" value="${l ? l.soldeBase : 0}" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
         </div>
         <div>
+          <label class="block text-xs text-slate-400 mb-1">Mois de départ du suivi</label>
+          <input id="l-debut" type="month" value="${l ? (l.debut || S.moisReference) : cle(VUE.annee, VUE.mois)}" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+        </div>
+        <div class="col-span-2">
           <label class="block text-xs text-slate-400 mb-1">Virement auto / mois</label>
           <input id="l-vir" type="number" step="0.01" value="${l ? l.virementAuto : 0}" class="w-full bg-nuit-700 border border-white/10 rounded-xl px-3 py-2.5 text-sm num">
         </div>
@@ -1651,6 +1720,7 @@ function validerLivret(id){
   const data = {
     nom, section: document.getElementById('l-sec').value,
     banque: (document.getElementById('l-banque').value || '').trim(),
+    debut: document.getElementById('l-debut').value || cle(VUE.annee, VUE.mois),
     soldeBase: r2(document.getElementById('l-solde').value),
     virementAuto: r2(document.getElementById('l-vir').value),
     taux: parseFloat(document.getElementById('l-taux').value) || 0
@@ -1743,6 +1813,7 @@ function supprimerLivret(id){
   if (!confirm('Supprimer « ' + l.nom + ' » et ses mouvements ?')) return;
   S.livrets = S.livrets.filter(x => x.id !== id);
   S.ajustements = S.ajustements.filter(a => a.livretId !== id);
+  Object.values(S.mois).forEach(m => m.charges.forEach(l => { if (l.livretId === id) l.livretId = null; }));
   sauver(); toast('Support supprimé');
 }
 
@@ -1870,6 +1941,7 @@ function deplacer(n){
   const k = addMois(cle(VUE.annee, VUE.mois), n);
   VUE.annee = anOf(k); VUE.mois = moOf(k);
   if (VUE.annee < 2026){ VUE.annee = 2026; VUE.mois = 1; }
+  if (VUE.annee > 2046){ VUE.annee = 2046; VUE.mois = 12; }
   assurerMois(cle(VUE.annee, VUE.mois));
   sauver();
 }

@@ -1902,9 +1902,10 @@ function simuTuiles(){
   const tuiles = liste.filter(sv => !q || sv.nom.toLowerCase().includes(q)).map(sv => {
     let r; try { const vv = JSON.parse(JSON.stringify(sv.v)); Object.keys(SIMU_DEFAUT).forEach(c => { if (vv[c] === undefined) vv[c] = SIMU_DEFAUT[c]; }); r = simuCalcul(vv); } catch(e){ return ''; }
     const pt = r.endettement <= sv.v.endettementMax ? 'bg-menthe' : r.endettement <= 40 ? 'bg-ambre' : 'bg-corail';
-    return `<button onclick="simuOuvrir('${sv.id}')" class="glass-soft rounded-3xl p-3.5 text-left min-h-[172px] flex flex-col">
+    return `<button onclick="simuOuvrir('${sv.id}')" class="glass-soft rounded-3xl p-3.5 text-left min-h-[190px] flex flex-col">
       <span class="flex items-center gap-2 mb-1.5"><span class="h-2.5 w-2.5 rounded-full ${pt} shrink-0"></span>
         <span class="font-bold text-sm text-white truncate">${sv.nom.replace(/</g,'&lt;')}</span></span>
+      <span class="block text-[11px] text-slate-400 mb-1.5 -mt-0.5"><i class="fa-regular fa-calendar mr-1"></i>${sv.v.mois ? libMois(sv.v.mois) : '—'}</span>
       ${ligne('Achat', eur0(sv.v.prixAchat), 'text-white')}
       ${ligne('Travaux', (+sv.v.travaux || 0) ? eur0(sv.v.travaux) : '—', 'text-white')}
       ${sv.v.louerActuel ? ligne('Bien actuel', 'loué ' + eur0(sv.v.loyerAct), 'text-menthe') : ligne('Vente', eur0(sv.v.prixVente), 'text-menthe')}
@@ -1913,7 +1914,7 @@ function simuTuiles(){
       ${ligne('Endettement', r.endettement.toLocaleString('fr-FR') + ' %')}
     </button>`;
   }).join('');
-  const nouvelle = q ? '' : `<button onclick="simuNouvelle()" class="rounded-3xl border-2 border-dashed border-menthe/40 bg-menthe/5 p-3.5 min-h-[172px] grid place-items-center text-center">
+  const nouvelle = q ? '' : `<button onclick="simuNouvelle()" class="rounded-3xl border-2 border-dashed border-menthe/40 bg-menthe/5 p-3.5 min-h-[190px] grid place-items-center text-center">
       <span><span class="block text-3xl text-menthe leading-none mb-1">+</span><span class="block text-sm font-bold text-menthe">Nouvelle simulation</span></span></button>`;
   return nouvelle + tuiles + (q && !tuiles ? '<p class="col-span-2 text-xs text-slate-400 py-4 text-center">Aucune simulation ne correspond.</p>' : '');
 }
@@ -2916,7 +2917,7 @@ function demarrer(){
   sauverLocal();
 }
 /* ---------- Version et mise à jour automatique ---------- */
-const APP_VERSION = '2026-12-05-t';
+const APP_VERSION = '2026-12-06-a';
 function verifierMiseAJour(){
   if (!window.fetch || location.protocol === 'file:') return;
   fetch(location.pathname + '?nocache=' + Date.now(), { cache:'no-store' })
